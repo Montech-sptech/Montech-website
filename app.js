@@ -23,6 +23,7 @@ var relatorioRouter = require("./src/routes/relatorios");
 var cargoRouter = require("./src/routes/cargos");
 var gerServidoresRouter = require("./src/routes/gerServidores");
 var incidenteRouter = require("./src/routes/incidentes");
+var monitoramentoContinuoRouter = require("./src/routes/monitoramentoContinuo");
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -38,6 +39,7 @@ app.use("/servidores", servidoresRouter);
 app.use("/cargos", cargoRouter);
 app.use("/gerServidores", gerServidoresRouter);
 app.use("/incidentes", incidenteRouter);
+app.use("/monitoramentoContinuo", monitoramentoContinuoRouter);
 
 app.listen(PORTA_APP, function () {
   console.log(`

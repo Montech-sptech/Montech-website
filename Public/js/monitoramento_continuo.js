@@ -1,26 +1,22 @@
-// Dados que virão do banco de dados pelo JSON do bucket Gold
-
-var SERVIDORES_DB = [
-    { n: "GRU-SPA", d: "Planos de voo e informações aeronáuticas" },
-    { n: "GRU-SDV", d: "Dados de vigilância e trilhas" },
-    { n: "GRU-AIS", d: "Serviço de informação aeronáutica" }
-];
-
-var T = {
-    "GRU-SPA": { c: [70, 90], r: [85, 92], k: [75, 90], t: [75, 85] },
-    "GRU-SDV": { c: [75, 92], r: [80, 90], k: [70, 85], t: [72, 82] },
-    "GRU-AIS": { c: [65, 85], r: [88, 95], k: [72, 88], t: [70, 80] }
-};
-
-// Variáveis que serão preenchidas pelo JSON do bucket Gold
+// Dados vindos do MySQL + bucket S3 Gold via rota /monitoramentoContinuo/gold/:idAeroporto
+var SERVIDORES_DB = [];
+var T = {};
 
 var S = [];
-var H = {}; // Histórioco para grafico
-var P = {}; // processos
+var H = {}; // Histórico para gráfico
+var P = {}; // Processos
 
 async function carregarDadosGold() {
-    var resp = await fetch("../data/gold_monitoramento.json?t=" + Date.now(), { cache: "no-store" });
+    var aeroportoId = sessionStorage.getItem("AEROPORTO_ID") || 1;
+    var resp = await fetch("/monitoramentoContinuo/gold/" + aeroportoId + "?t=" + Date.now(), { cache: "no-store" });
+    if (!resp.ok) {
+        console.error("Erro ao buscar /monitoramentoContinuo/gold:", resp.status);
+        return;
+    }
     var gold = await resp.json();
+
+    SERVIDORES_DB = gold.servidores_lista || [];
+    T = gold.limites || {};
 
     S = SERVIDORES_DB.map(function (srv) {
         var g = gold.servidores[srv.n];
@@ -33,7 +29,7 @@ async function carregarDadosGold() {
         else if (niveis.indexOf("wa") !== -1) st = "Aviso";
 
         H[srv.n] = g.serie_60min;
-        P[srv.n] = g.processos;
+        P[srv.n] = g.processos || [];
 
         return {
             n: srv.n,

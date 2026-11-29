@@ -146,11 +146,41 @@ async function obterMonitoramentoGold(req, res) {
       var hist = atualizarHistorico(srv.token, ultimaColeta, val);
       var metricasAtuais = hist.ultimasMetricas;
       var s = seriesObj && seriesObj.series ? seriesObj.series : {};
-      var listaProcessos = Array.isArray(processosObj)
+      var listaBruta = Array.isArray(processosObj)
         ? processosObj
         : processosObj && Array.isArray(processosObj.processos)
         ? processosObj.processos
         : [];
+
+      var listaProcessos = listaBruta
+        .map(function (p) {
+          var pid = Number(p.pid != null ? p.pid : p.PID) || 0;
+          var nomeProc = String(p.nome != null ? p.nome : p.Nome || "").trim();
+          var cpu = num(p.cpu_pct != null ? p.cpu_pct : p.CPU, 1);
+          var mem = num(p.mem_pct != null ? p.mem_pct : p.RAM, 1);
+          var rede = num(p.rede_mbps != null ? p.rede_mbps : 0, 2);
+          var disco = num(p.disco_mb != null ? p.disco_mb : 0, 1);
+          var statusRaw = String(p.status || p.Status || "Rodando");
+          var status = statusRaw.toUpperCase() === "RUNNING" ? "Rodando" : statusRaw;
+          var critico = p.critico != null ? Boolean(p.critico) : (cpu >= 25 || mem >= 20);
+          return {
+            pid: pid,
+            nome: nomeProc,
+            cpu_pct: cpu,
+            mem_pct: mem,
+            rede_mbps: rede,
+            disco_mb: disco,
+            status: status,
+            critico: critico,
+          };
+        })
+        .filter(function (p) {
+          return p.nome !== "" && p.pid !== 0;
+        })
+        .sort(function (a, b) {
+          return b.cpu_pct - a.cpu_pct || b.mem_pct - a.mem_pct;
+        })
+        .slice(0, 25);
 
       servidoresDados[nome] = {
         online: online,

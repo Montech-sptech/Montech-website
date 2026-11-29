@@ -1,5 +1,5 @@
 var database = require("../database/config");
-var { S3Client, GetObjectCommand } = require("@aws-sdk/client-s3");
+var { S3Client, GetObjectCommand, ListObjectsV2Command } = require("@aws-sdk/client-s3");
 
 var s3Client = new S3Client({
   region: process.env.AWS_REGION || "us-east-1",
@@ -66,6 +66,11 @@ function dataHojeSaoPaulo() {
   }).format(new Date());
 }
 
+function dataHojeDDMMAAAA() {
+  var partes = dataHojeSaoPaulo().split("-");
+  return `${partes[2]}-${partes[1]}-${partes[0]}`;
+}
+
 function buscarAtualS3(idEmpresa, idAeroporto, token) {
   return lerJsonS3(`03-gold/atual/${idEmpresa}/${idAeroporto}/${token}.json`);
 }
@@ -75,8 +80,28 @@ function buscarSeriesHojeS3(idEmpresa, idAeroporto, token) {
   return lerJsonS3(`03-gold/series/${idEmpresa}/${idAeroporto}/${token}/${hoje}.json`);
 }
 
-function buscarProcessosS3(idEmpresa, idAeroporto, token) {
-  return lerJsonS3(`03-gold/processos/${idEmpresa}/${idAeroporto}/${token}.json`);
+async function buscarProcessosS3(idEmpresa, idAeroporto, token) {
+  var gold = await lerJsonS3(`03-gold/processos/${idEmpresa}/${idAeroporto}/${token}.json`);
+  if (gold) return gold;
+
+  if (!BUCKET) return null;
+  var prefixoSilver = `02-silver/${idEmpresa}/${idAeroporto}/${token}/${dataHojeDDMMAAAA()}/`;
+  try {
+    var lista = await s3Client.send(
+      new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefixoSilver })
+    );
+    var arquivos = (lista.Contents || [])
+      .filter(function (o) {
+        return o.Key && o.Key.endsWith("-processos.json");
+      })
+      .sort(function (a, b) {
+        return (a.Key < b.Key ? 1 : -1);
+      });
+    if (arquivos.length === 0) return null;
+    return await lerJsonS3(arquivos[0].Key);
+  } catch (err) {
+    return null;
+  }
 }
 
 module.exports = {

@@ -3,12 +3,24 @@ var monitoramentoContinuoModel = require("../models/monitoramentoContinuoModel")
 var JANELA_ONLINE_MS = 15 * 60 * 1000; // 15 minutos
 var MAX_PONTOS_SERIE = 12;
 
-// Histórico em memória por servidor (usado quando 03-gold/series vier vazio)
+// Histórico e último snapshot válido em memória por servidor
 var historicoEmMemoria = {};
 
 function num(v, casas) {
   if (v === null || v === undefined || !Number.isFinite(Number(v))) return 0;
   return Number(Number(v).toFixed(casas));
+}
+
+function temMetricasValidas(val) {
+  if (!val) return false;
+  return (
+    val.cpu != null ||
+    val.ram != null ||
+    val.disco != null ||
+    val.temperatura != null ||
+    val.rede != null ||
+    val.swap != null
+  );
 }
 
 function extrairUltimosPontos(arr, maxPontos) {
@@ -22,10 +34,18 @@ function extrairUltimosPontos(arr, maxPontos) {
   });
 }
 
-function registrarNoHistorico(token, ultimaColeta, metricas) {
+function atualizarHistorico(token, ultimaColeta, val) {
   if (!historicoEmMemoria[token]) {
     historicoEmMemoria[token] = {
       ultimoTs: 0,
+      ultimasMetricas: {
+        cpu_pct: 0,
+        ram_pct: 0,
+        disco_pct: 0,
+        temperatura_c: 0,
+        rede_mbps: 0,
+        swap_pct: 0,
+      },
       cpu_pct: [],
       ram_pct: [],
       disco_pct: [],
@@ -34,13 +54,28 @@ function registrarNoHistorico(token, ultimaColeta, metricas) {
     };
   }
   var h = historicoEmMemoria[token];
-  if (ultimaColeta > 0 && ultimaColeta !== h.ultimoTs) {
-    h.ultimoTs = ultimaColeta;
-    ["cpu_pct", "ram_pct", "disco_pct", "rede_mbps", "swap_pct"].forEach(function (k) {
-      h[k].push(metricas[k]);
-      if (h[k].length > MAX_PONTOS_SERIE) h[k].shift();
-    });
+
+  // Só atualiza se o JSON tiver métricas válidas (evita zerar quando -processos.csv sobrescreve atual.json)
+  if (temMetricasValidas(val)) {
+    var m = {
+      cpu_pct: num(val.cpu, 1),
+      ram_pct: num(val.ram, 1),
+      disco_pct: num(val.disco, 1),
+      temperatura_c: num(val.temperatura, 1),
+      rede_mbps: num(val.rede, 2),
+      swap_pct: num(val.swap, 1),
+    };
+    h.ultimasMetricas = m;
+
+    if (ultimaColeta > 0 && ultimaColeta !== h.ultimoTs) {
+      h.ultimoTs = ultimaColeta;
+      ["cpu_pct", "ram_pct", "disco_pct", "rede_mbps", "swap_pct"].forEach(function (k) {
+        h[k].push(m[k]);
+        if (h[k].length > MAX_PONTOS_SERIE) h[k].shift();
+      });
+    }
   }
+
   return h;
 }
 
@@ -100,7 +135,7 @@ async function obterMonitoramentoGold(req, res) {
       });
       limitesMapa[nome] = montarLimites(rowsLimites);
 
-      var val = atual && atual.valores ? atual.valores : {};
+      var val = atual && atual.valores ? atual.valores : null;
       var ultimaColeta = atual && atual.ultimaColeta ? Number(atual.ultimaColeta) : 0;
       var online = ultimaColeta > 0 && agora - ultimaColeta <= JANELA_ONLINE_MS;
 
@@ -108,16 +143,8 @@ async function obterMonitoramentoGold(req, res) {
         maiorGeradoEm = Number(atual.geradoEm);
       }
 
-      var metricasAtuais = {
-        cpu_pct: num(val.cpu, 1),
-        ram_pct: num(val.ram, 1),
-        disco_pct: num(val.disco, 1),
-        temperatura_c: num(val.temperatura, 1),
-        rede_mbps: num(val.rede, 2),
-        swap_pct: num(val.swap, 1),
-      };
-
-      var hist = registrarNoHistorico(srv.token, ultimaColeta, metricasAtuais);
+      var hist = atualizarHistorico(srv.token, ultimaColeta, val);
+      var metricasAtuais = hist.ultimasMetricas;
       var s = seriesObj && seriesObj.series ? seriesObj.series : {};
       var listaProcessos = Array.isArray(processosObj)
         ? processosObj

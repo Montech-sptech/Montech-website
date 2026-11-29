@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="../css/analise_alerta.css">
+  <link rel="stylesheet" href="analise_alerta.css">
 
   <!-- Chart.js: biblioteca utilizada nos dois gráficos da dashboard -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <script src="../js/analise_alerta.js" defer></script>
+  <script src="analise_alerta.js" defer></script>
 </head>
 <body>
   <!--
@@ -200,159 +200,176 @@
         </button>
       </div>
     </aside>
-  //
 
   <main class="dashboard">
-    <header class="page-header">
-      <div class="page-heading">
-        <!-- <p class="eyebrow">MONTECH / INTELIGÊNCIA DE INFRAESTRUTURA</p> -->
-        <h1>Análise Gerencial de Alertas</h1>
+    <!-- Enquadramento inicial: filtros, período, KPIs, ranking e gráfico por componente -->
+    <div class="first-view">
+      
+
+      <header class="page-header">
+        <div class="title-row">
+          <h1>Análise Gerencial de Alertas</h1>
+        </div>
+        <div id="filtro-and-description">
         <p class="page-description">
-          Acompanhamento histórico de alertas, identificação de padrões e direcionamento de prioridades
+          Histórico de alertas, identificação de padrões e direcionamento de prioridades
         </p>
-      </div>
-
-      <div class="header-status">
-        <span class="environment"><span class="status-dot"></span> Produção demonstrativa</span>
-        <span class="last-update" id="lastUpdate">Atualizado agora</span>
-      </div>
-    </header>
-
-    <section class="filters-panel" aria-label="Filtros da dashboard">
-      <div class="filter-group period-filter">
-        <div class="filter-heading">
-          <label>Período de análise</label>
-          <!-- <span id="periodDescription">Últimos 6 meses</span> -->
+        <section class="filters-panel" aria-label="Filtros da dashboard">
+        <div class="filter-group" role="group" aria-labelledby="periodFilterLabel">
+          <span class="filter-label" id="periodFilterLabel">Período</span>
+          <div class="segmented-control" id="periodFilters">
+            <button class="segment" data-days="7" type="button">7 dias</button>
+            <button class="segment" data-days="30" type="button">30 dias</button>
+            <button class="segment" data-days="90" type="button">90 dias</button>
+            <button class="segment active" data-days="182" type="button">6 meses</button>
+          </div>
         </div>
-        <div class="segmented-control" id="periodFilters">
-          <button class="segment" data-days="7" type="button">7 dias</button>
-          <button class="segment" data-days="30" type="button">30 dias</button>
-          <button class="segment" data-days="90" type="button">90 dias</button>
-          <button class="segment active" data-days="182" type="button">6 meses</button>
-        </div>
-      </div>
 
-      <div class="filter-group server-filter">
-        <div class="filter-heading">
-          <label>Servidor</label>
+        <div class="filter-group" role="group" aria-labelledby="serverFilterLabel">
+          <span class="filter-label" id="serverFilterLabel">Servidor</span>
+          <div class="segmented-control" id="serverFilters">
+            <button class="segment active" data-server="Todos" type="button">Todos</button>
+            <button class="segment" data-server="SPA" type="button">SPA</button>
+            <button class="segment" data-server="SDV" type="button">SDV</button>
+            <button class="segment" data-server="AIS" type="button">AIS</button>
+          </div>
         </div>
-        <div class="segmented-control" id="serverFilters">
-          <button class="segment active" data-server="Todos" type="button">Todos</button>
-          <button class="segment" data-server="SPA" type="button">SPA</button>
-          <button class="segment" data-server="SDV" type="button">SDV</button>
-          <button class="segment" data-server="AIS" type="button">AIS</button>
-        </div>
+      </section>
       </div>
-    </section>
+      </header>
 
-    <section class="section-block overview-section">
+      <section class="section-block overview-section" aria-labelledby="overviewTitle">
+        <div class="section-heading">
+          <div>
+            <h2 id="overviewTitle">Panorama do ambiente</h2>
+            <p id="overviewDescription">Total de alertas no período selecionado</p>
+          </div>
+          <div class="scope-pills">
+            <span class="scope-pill">
+              <i class="ico" data-icone="calendar" aria-hidden="true"></i>
+              <span id="overviewPeriod">—</span>
+            </span>
+            <span class="scope-pill">
+              <i class="ico" data-icone="servidor" aria-hidden="true"></i>
+              <span id="overviewServer">—</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <article class="kpi-card" id="kpiComparison" data-tone="neutral">
+            <h3 id="comparisonTitle">Relação dos alertas ao período anterior</h3>
+            <div class="kpi-value-line">
+              <strong class="kpi-value" id="comparisonValue">—</strong>
+              <span class="kpi-unit" id="comparisonUnit">de variação</span>
+            </div>
+            <div class="kpi-details">
+              <div><span>Período atual</span><strong id="currentTotal">—</strong></div>
+              <div><span>Período anterior</span><strong id="previousTotal">—</strong></div>
+            </div>
+          </article>
+
+          <article class="kpi-card" id="kpiDays" data-tone="neutral">
+            <h3>Dias com alertas</h3>
+            <div class="kpi-value-line">
+              <strong class="kpi-value" id="daysWithAlerts">—</strong>
+              <span class="kpi-unit" id="daysUnit">dias</span>
+            </div>
+            <p class="kpi-trend" id="daysTrend" data-trend="none">
+              <span class="ico" id="daysTrendIcon" aria-hidden="true"></span>
+              <span id="daysTrendText">—</span>
+            </p>
+            <div class="kpi-details">
+              <div><span>Do período</span><strong id="daysPercentage">—</strong></div>
+              <div><span>No anterior</span><strong id="previousDays">—</strong></div>
+            </div>
+          </article>
+
+          <article class="kpi-card">
+            <h3 id="leaderTitle">Servidor com mais alertas</h3>
+            <div class="leader-value">
+              <span class="server-icon" id="leaderIcon" aria-hidden="true"></span>
+              <strong id="leaderValue">—</strong>
+            </div>
+            <div class="kpi-details">
+              <div><span>Total</span><strong id="leaderTotal">—</strong></div>
+              <div><span>Atenção</span><strong class="warning-text" id="leaderWarning">—</strong></div>
+              <div><span>Crítico</span><strong class="critical-text" id="leaderCritical">—</strong></div>
+            </div>
+          </article>
+
+          <article class="kpi-card">
+            <h3 id="mainComponentTitle">Principal componente gerador de alertas</h3>
+            <div class="main-component">
+              <strong class="kpi-name" id="mainComponentName">—</strong>
+              <span class="server-pill" id="mainComponentPill">
+                <i class="ico" data-icone="servidor" aria-hidden="true"></i>
+                <span id="mainComponentServer">—</span>
+              </span>
+            </div>
+            <div class="kpi-details">
+              <div><span>Total</span><strong id="mainComponentValue">—</strong></div>
+              <div><span>Atenção</span><strong class="warning-text" id="mainComponentWarning">—</strong></div>
+              <div><span>Crítico</span><strong class="critical-text" id="mainComponentCritical">—</strong></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="ranking-panel" aria-labelledby="rankingTitle">
+        <div class="panel-heading">
+          <h2 id="rankingTitle">Componentes com maior quantidade de alertas</h2>
+          <span class="panel-subtitle" id="rankingContext">Ranking do período selecionado</span>
+        </div>
+        <div class="ranking-grid" id="rankingList">
+          <!-- Os três primeiros componentes são inseridos pelo JavaScript. -->
+        </div>
+      </section>
+
+      <section class="section-block component-section" aria-labelledby="componentTitle">
+        <div class="section-heading">
+          <div>
+            <h2 id="componentTitle">Alertas por componente</h2>
+            <p id="componentDescription">—</p>
+          </div>
+          <div class="section-total">
+            <strong id="componentTotal">—</strong>
+            <span>ocorrências</span>
+          </div>
+        </div>
+
+        <div class="chart-panel component-chart-panel">
+          <div class="chart-legend">
+            <span><i class="legend-square warning"></i> Atenção <b id="warningLegend">—</b></span>
+            <span><i class="legend-square critical"></i> Crítico <b id="criticalLegend">—</b></span>
+          </div>
+          <div class="component-chart-wrap">
+            <canvas id="componentChart" aria-label="Gráfico de alertas por componente" role="img"></canvas>
+          </div>
+          <p class="chart-note">
+            Uma ocorrência registra um evento no período; não representa necessariamente um alerta ativo agora.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Abaixo do enquadramento inicial: aparece ao rolar a página -->
+    <section class="section-block history-section" aria-labelledby="historyTitle">
       <div class="section-heading">
         <div>
-          <h2>Panorama do ambiente</h2>
-          <p id="overviewDescription">Total de alertas no período selecionado • 6 meses • Todos os servidores</p>
-        </div>
-        <span class="section-tag"><span class="small-dot"></span> Consolidado por filtros ativos</span>
-      </div>
-
-      <div class="kpi-grid">
-        <article class="kpi-card">
-          <h3 id="comparisonTitle">Relação dos alertas aos 6 meses anteriores</h3>
-          <div class="kpi-value-line">
-            <strong class="kpi-value negative" id="comparisonValue">—</strong>
-            <span class="kpi-unit" id="comparisonUnit">de variação</span>
-          </div>
-          <div class="kpi-details">
-            <div><span>Período atual</span><strong id="currentTotal">—</strong></div>
-            <div><span>Período anterior</span><strong id="previousTotal">—</strong></div>
-          </div>
-        </article>
-
-        <article class="kpi-card">
-          <h3>Dias com alertas</h3>
-          <div class="kpi-value-line">
-            <strong class="kpi-value blue" id="daysWithAlerts">—</strong>
-          </div>
-          <div class="kpi-details">
-            <div><span>Do período selecionado</span><strong id="daysPercentage">—</strong></div>
-            <div><span>Período analisado</span><strong id="daysInPeriod">—</strong></div>
-          </div>
-        </article>
-
-        <article class="kpi-card">
-          <h3 id="leaderTitle">Servidor com mais alertas</h3>
-          <div class="leader-value">
-            <span class="server-symbol" aria-hidden="true">▤</span>
-            <strong id="leaderValue">—</strong>
-          </div>
-          <div class="kpi-details">
-            <div><span>Críticos</span><strong class="critical-text" id="leaderCritical">—</strong></div>
-            <div><span>Acompanhamento</span><strong class="warning-text" id="leaderWarning">—</strong></div>
-            <div><span>Alertas totais</span><strong id="leaderTotal">—</strong></div>
-          </div>
-        </article>
-
-        <article class="kpi-card">
-          <h3 id="mainComponentTitle">Principal componente gerador de alertas</h3>
-          <div class="kpi-value-line">
-            <strong class="kpi-value blue" id="mainComponentValue">—</strong>
-            <span class="kpi-unit">ocorrências</span>
-          </div>
-          <div class="component-highlight">
-            <span class="mini-server-icon">▤</span>
-            <span id="mainComponentName">—</span>
-            <span class="component-server" id="mainComponentServer"></span>
-          </div>
-          <div class="kpi-details">
-            <div><span>Críticos</span><strong class="critical-text" id="mainComponentCritical">—</strong></div>
-            <div><span>Acompanhamento</span><strong class="warning-text" id="mainComponentWarning">—</strong></div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="ranking-panel">
-      <div class="panel-heading">
-        <h2>Componentes com maior quantidade de alertas</h2>
-        <span class="panel-subtitle" id="rankingContext">Ranking do período selecionado</span>
-      </div>
-      <div class="ranking-grid" id="rankingList">
-        <!-- Os três primeiros componentes são inseridos pelo JavaScript. -->
-      </div>
-    </section>
-
-    <section class="section-block component-section">
-      <div class="section-heading">
-        <div>
-          <h2>Alertas por componente</h2>
-          <p id="componentDescription">Volume histórico de alertas • Todos os servidores</p>
-        </div>
-        <div class="section-total">
-          <strong id="componentTotal">—</strong>
-          <span>ocorrências</span>
-        </div>
-      </div>
-
-      <div class="chart-panel component-chart-panel">
-        <div class="chart-legend">
-          <span><i class="legend-square warning"></i> Acompanhamento <b id="warningLegend">—</b></span>
-          <span><i class="legend-square critical"></i> Crítico <b id="criticalLegend">—</b></span>
-        </div>
-        <div class="component-chart-wrap">
-          <canvas id="componentChart" aria-label="Gráfico de alertas por componente" role="img"></canvas>
-        </div>
-        <p class="chart-note">
-          Uma ocorrência registra um evento no período; não representa necessariamente um alerta ativo agora.
-        </p>
-      </div>
-    </section>
-
-    <section class="section-block history-section">
-      <div class="section-heading">
-        <div>
-          <h2>Evolução histórica de alertas gerados</h2>
+          <h2 id="historyTitle">Evolução histórica de alertas gerados</h2>
           <p id="historyDescription">Tendências mensais para separar crescimento persistente de episódios pontuais.</p>
         </div>
-        <span class="section-tag" id="historyTag">6 meses • Todos os servidores</span>
+        <div class="scope-pills" id="historyTag">
+          <span class="scope-pill">
+            <i class="ico" data-icone="calendar" aria-hidden="true"></i>
+            <span id="historyPeriod">—</span>
+          </span>
+          <span class="scope-pill">
+            <i class="ico" data-icone="servidor" aria-hidden="true"></i>
+            <span id="historyServer">—</span>
+          </span>
+        </div>
       </div>
 
       <div class="chart-panel history-chart-panel">
@@ -365,20 +382,19 @@
           <canvas id="historyChart" aria-label="Gráfico de evolução histórica de alertas" role="img"></canvas>
         </div>
 
-        <div class="threshold-box">
-          <strong>REFERÊNCIAS DE ALERTA POR RECURSO <span>• NÃO SÃO MÉDIAS MENSAIS</span></strong>
-          <div class="threshold-list">
-            <div><b>CPU</b><span>80% acomp.</span><em>95% crítico</em></div>
-            <div><b>RAM</b><span>85% acomp.</span><em>95% crítico</em></div>
-            <div><b>Armazenamento</b><span>85% acomp.</span><em>95% crítico</em></div>
+        <!-- Legenda gerada pelo JavaScript a partir dos limites configurados -->
+        <div class="limits-panel" aria-labelledby="limitsTitle">
+          <div class="limits-head">
+            <strong id="limitsTitle">Limites de alerta configurados</strong>
+            <span class="limits-context" id="limitsContext">—</span>
           </div>
+          <p class="limits-note">
+            Percentual de uso do recurso que dispara cada nível de alerta. São limites de configuração, não médias históricas ou mensais.
+          </p>
+          <div class="limits-grid" id="limitsGrid"></div>
         </div>
       </div>
     </section>
-
-    <footer class="demo-footer">
-      Dados fictícios para demonstração de layout e funcionamento dos filtros. Não representam medições reais da infraestrutura.
-    </footer>
   </main>
 </body>
 </html>

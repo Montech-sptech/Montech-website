@@ -91,7 +91,7 @@ function definirKpi(id, valor, textoChip, nivel, nota) {
 }
 
 function renderizarKpis(d) {
-  $("period-subtitle").textContent = `dia ${d.dias_decorridos} de ${rotuloMes(d)}`;
+  $("period-subtitle").textContent = `Dia ${d.dias_decorridos} de ${rotuloMes(d)}`;
   $("budget-input").value = d.orcamento_mensal_brl ?? "";
 
   definirKpi(

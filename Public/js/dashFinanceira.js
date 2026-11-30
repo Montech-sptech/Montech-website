@@ -1,210 +1,171 @@
-/* MonTech · Custos dos serviços (dashboard do cliente)
- * Este script apenas EXIBE dados: todos os cálculos (acumulados, projeção, variações,
- * percentuais, médias, níveis de alerta) já vêm prontos no JSON.
- *
- * Estrutura esperada de cada mês em faturamento.meses["AAAA-MM"]:
- * {
- *   dias_no_mes: 30,
- *   dias_com_dados: 30,
- *   orcamento: 50000,
- *   total_execucao_por_dia: [ ... ],
- *   acumulado_por_dia: [ ... ],
- *   resumo: { total, variacao_pct, variacao_nivel, orcamento_consumido_pct, media_diaria },
- *   posicao_por_dia: {
- *     "1": {
- *       gasto, gasto_pct_orcamento, gasto_nivel,
- *       projetado, projetado_pct_orcamento, projetado_nivel,
- *       projecao_acumulada: [ ... ],            // começa no próprio dia
- *       variacao_projetada_pct, variacao_projetada_usd, variacao_projetada_nivel,
- *       media_diaria, media_diaria_mes_anterior,
- *       variacao_media_diaria_pct, variacao_media_diaria_nivel,
- *       // dado externo (opcional): voos do aeroporto do cliente
- *       voos_mes,                 // voos do início do mês até o dia
- *       voos_mes_anterior,        // voos no mesmo período do mês anterior
- *       variacao_voos_pct,        // variação já calculada
- *       dias_restantes, mes_decorrido_pct, folga_projetada_usd,    // leitura do mês
- *       custo_por_servico: [ { nome, servico_aws, valor, pct } ]   // 5 maiores + "Outros"
- *     }
- *   }
- * }
- * Níveis aceitos: "good" | "warn" | "bad" (voos usam "neutral", pois não é bom nem ruim)
- * Opcional por mês: resumo.voos_total (usado no relatório em PDF)
- */
-
 /* ========== Utilitários ========== */
-const obterPorId = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id);
 const capitalizar = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 /* ========== Formatadores (apenas exibição) ========== */
-const formatarUsd = (valor) =>
-  "US$ " + valor.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
-const formatarUsdComSinal = (valor) =>
-  (valor >= 0 ? "+" : "−") + formatarUsd(Math.abs(valor));
-const formatarUsdCentavos = (valor) =>
-  "US$ " +
-  valor.toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-const formatarPorcentagem = (valor) =>
-  (valor >= 0 ? "+" : "") + valor.toFixed(1).replace(".", ",") + "%";
-const formatarPorcentagemSimples = (valor) =>
-  valor.toFixed(1).replace(".", ",") + "%";
+const SEM_DADO = "—";
+const ehNumero = (valor) => typeof valor === "number" && Number.isFinite(valor);
+
+const formatarBrl = (valor) =>
+  ehNumero(valor) ? "R$ " + valor.toLocaleString("pt-BR", { maximumFractionDigits: 0 }) : SEM_DADO;
+
+const formatarBrlCentavos = (valor) =>
+  ehNumero(valor)
+    ? "R$ " + valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : SEM_DADO;
+
+const formatarBrlComSinal = (valor) =>
+  ehNumero(valor) ? (valor >= 0 ? "+" : "−") + formatarBrl(Math.abs(valor)) : SEM_DADO;
+
+const formatarPct = (valor) =>
+  ehNumero(valor) ? valor.toFixed(1).replace(".", ",") + "%" : SEM_DADO;
+
+const formatarPctComSinal = (valor) =>
+  ehNumero(valor) ? (valor >= 0 ? "+" : "") + formatarPct(valor) : SEM_DADO;
+
+const formatarInteiro = (valor) => (ehNumero(valor) ? valor.toLocaleString("pt-BR") : SEM_DADO);
+
+/* Níveis visuais dos chips (verde / amarelo / vermelho) */
+const nivelOrcamento = (pct) => (pct >= 100 ? "bad" : pct >= 85 ? "warn" : "good");
+const nivelVariacao = (pct) => {
+  const absoluto = Math.abs(pct ?? 0);
+  return absoluto >= 15 ? "bad" : absoluto >= 5 ? "warn" : "good";
+};
 
 /* ========== Estado ========== */
 const estado = {
-  faturamento: null, // JSON carregado
-  chavesMeses: [], // ["2025-11", ..., "2026-11"] em ordem
-  mesesAtras: 0, // 0 = mês mais recente (fixo)
-  dia: 1, // último dia com dados do mês (definido na inicialização)
-  grafico: null, // instância do Chart.js (linhas)
-  graficoPizza: null, // instância do Chart.js (composição do custo)
+  registros: [], // um registro por mês, em ordem crescente de período
+  atual: null, // registro do mês mais recente
 };
 
 /* ========== Dados ========== */
-const URL_FATURAMENTO = "billing-mock.json";
-// produção: const URL_FATURAMENTO = "/billing/empresa-alpha/";
+async function carregarDados() {
+  const idEmpresa = sessionStorage.getItem("EMPRESA_ID");
+  const idAeroporto = sessionStorage.getItem("AEROPORTO_ID");
+  if (!idEmpresa || !idAeroporto) {
+    throw new Error("Sessão inválida: EMPRESA_ID ou AEROPORTO_ID não encontrados.");
+  }
 
-async function carregarFaturamento() {
-  const resposta = await fetch(URL_FATURAMENTO, { cache: "no-store" });
-  if (!resposta.ok) throw new Error(`HTTP ${resposta.status} ao buscar ${URL_FATURAMENTO}`);
+  const url = `/dashFinanceira/${encodeURIComponent(idEmpresa)}/${encodeURIComponent(idAeroporto)}`;
+  const resposta = await fetch(url, { cache: "no-store" });
+  if (!resposta.ok) throw new Error(`HTTP ${resposta.status} ao buscar ${url}`);
   return resposta.json();
 }
 
-function mostrarErro(mensagem) {
-  const aviso = obterPorId("error-banner");
+const periodoDe = (registro) =>
+  [registro.periodo, registro.mes_fechado, registro.data_referencia]
+    .map((campo) => (typeof campo === "string" ? campo.slice(0, 7) : null))
+    .find((campo) => /^\d{4}-\d{2}$/.test(campo));
+
+// Aceita um objeto único ou uma lista; mantém um registro por mês (o último recebido vence)
+function normalizarRegistros(resposta) {
+  const lista = Array.isArray(resposta) ? resposta : [resposta];
+  const porPeriodo = new Map();
+
+  lista.forEach((registro) => {
+    const periodo = registro && periodoDe(registro);
+    if (periodo) porPeriodo.set(periodo, { ...registro, periodo });
+  });
+
+  return [...porPeriodo.values()].sort((a, b) => a.periodo.localeCompare(b.periodo));
+}
+
+const rotuloMes = (registro) => {
+  const [ano, mes] = registro.periodo.split("-").map(Number);
+  return new Date(ano, mes - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+};
+
+const mostrarErro = (mensagem) => {
+  const aviso = $("error-banner");
   aviso.textContent = mensagem;
   aviso.hidden = false;
-}
-
-function obterMes(mesesAtras) {
-  const chave = estado.chavesMeses[estado.chavesMeses.length - 1 - mesesAtras];
-  if (!chave) return null;
-  const [ano, mesNumero] = chave.split("-").map(Number);
-  return {
-    ...estado.faturamento.meses[chave],
-    chave,
-    ano,
-    mes: mesNumero - 1,
-    rotulo: new Date(ano, mesNumero - 1, 1).toLocaleDateString("pt-BR", {
-      month: "long",
-      year: "numeric",
-    }),
-  };
-}
-
-const obterPosicao = (mes, dia) => mes.posicao_por_dia[dia];
+};
 
 /* ========== KPIs ========== */
-function definirChip(id, texto, nivel) {
-  const elemento = obterPorId(id);
-  elemento.textContent = texto;
-  elemento.className = "chip " + nivel;
+function definirKpi(id, valor, textoChip, nivel, nota) {
+  $(`${id}-value`).textContent = valor;
+  const chip = $(`${id}-chip`);
+  chip.textContent = textoChip;
+  chip.className = "chip " + nivel;
+  if (nota != null) $(`${id}-note`).textContent = nota;
 }
 
-function renderizarKpiOrcamento({ idValor, idChip, valor, porcentagem, nivel }) {
-  obterPorId(idValor).textContent = formatarUsd(valor);
-  definirChip(idChip, formatarPorcentagemSimples(porcentagem) + " do orçamento", nivel);
-}
+function renderizarKpis(d) {
+  $("period-subtitle").textContent = `dia ${d.dias_decorridos} de ${rotuloMes(d)}`;
+  $("budget-input").value = d.orcamento_mensal_brl ?? "";
 
-function renderizarKpiVariacao(posicao, anterior) {
-  obterPorId("kpi-variation-value").textContent = formatarPorcentagem(posicao.variacao_projetada_pct);
-  definirChip(
-    "kpi-variation-chip",
-    formatarUsdComSinal(posicao.variacao_projetada_usd),
-    posicao.variacao_projetada_nivel,
+  definirKpi(
+    "kpi-spent",
+    formatarBrl(d.gasto_mes_brl),
+    formatarPct(d.orcamento_consumido_pct) + " do orçamento",
+    nivelOrcamento(d.orcamento_consumido_pct),
+    `com ${formatarPct(d.pct_mes_decorrido)} do mês decorrido (dia ${d.dias_decorridos} de ${d.dias_no_mes})`,
   );
-  // mostra os dois valores comparados, para o cliente entender o %
-  if (anterior) {
-    obterPorId("kpi-variation-note").textContent =
-      "fechamento projetado de " + formatarUsd(posicao.projetado) +
-      " vs. " + formatarUsd(anterior.resumo.total) + " gastos em " + anterior.rotulo;
-  }
-}
 
-function renderizarKpiDiario(posicao) {
-  obterPorId("kpi-daily-value").textContent = formatarUsd(posicao.media_diaria) + " / dia";
-  definirChip(
-    "kpi-daily-chip",
-    formatarPorcentagem(posicao.variacao_media_diaria_pct),
-    posicao.variacao_media_diaria_nivel,
-  );
-  // descrição: voos no mês + variação (dado externo opcional)
-  let nota = "";
-  if (posicao.voos_mes != null) {
-    const variacaoVoos =
-      posicao.variacao_voos_pct != null ? " (" + formatarPorcentagem(posicao.variacao_voos_pct) + ")" : "";
-    nota = "✈ " + formatarInteiro(posicao.voos_mes) + " voos no mês" + variacaoVoos;
-  }
-  obterPorId("kpi-daily-note").textContent = nota;
-}
-
-const formatarInteiro = (valor) => valor.toLocaleString("pt-BR");
-
-// Contexto dos cards 1 e 2: ritmo do mês, folga no orçamento e dias restantes
-function renderizarContextoOrcamento(mes, posicao) {
-  const ritmo = obterPorId("kpi-spent-note");
-  ritmo.textContent =
-    posicao.mes_decorrido_pct != null
-      ? `com ${formatarPorcentagemSimples(posicao.mes_decorrido_pct)} do mês decorrido (dia ${estado.dia} de ${mes.dias_no_mes})`
-      : "";
-  const folga = obterPorId("kpi-projection-note");
-  if (posicao.folga_projetada_usd == null) {
-    folga.textContent = "";
-    return;
-  }
+  const folga = d.folga_projetada_brl;
   const textoFolga =
-    posicao.folga_projetada_usd >= 0
-      ? `folga de ${formatarUsd(posicao.folga_projetada_usd)} até o orçamento`
-      : `${formatarUsd(Math.abs(posicao.folga_projetada_usd))} acima do orçamento`;
-  folga.textContent = `${textoFolga} · ${posicao.dias_restantes} dias para o fechamento`;
+    folga >= 0
+      ? `folga de ${formatarBrl(folga)} até o orçamento`
+      : `${formatarBrl(Math.abs(folga))} acima do orçamento`;
+  definirKpi(
+    "kpi-projection",
+    formatarBrl(d.projecao_fechamento_brl),
+    formatarPct(d.projecao_consumo_pct) + " do orçamento",
+    nivelOrcamento(d.projecao_consumo_pct),
+    ehNumero(folga) ? `${textoFolga} · ${d.dias_restantes} dias para o fechamento` : "",
+  );
+
+  definirKpi(
+    "kpi-variation",
+    formatarPctComSinal(d.variacao_vs_mes_anterior_pct),
+    formatarBrlComSinal(d.variacao_vs_mes_anterior_brl),
+    nivelVariacao(d.variacao_vs_mes_anterior_pct),
+    `vs. ${formatarBrl(d.gasto_mes_anterior_brl)} gastos no mês anterior`,
+  );
+
+  const notaVoos = ehNumero(d.voos_mes)
+    ? `✈ ${formatarInteiro(d.voos_mes)} voos no mês` +
+      (ehNumero(d.variacao_voos_pct) ? ` (${formatarPctComSinal(d.variacao_voos_pct)})` : "")
+    : "";
+  definirKpi(
+    "kpi-daily",
+    formatarBrl(d.gasto_medio_diario_brl) + " / dia",
+    formatarPctComSinal(d.variacao_media_diaria_pct),
+    nivelVariacao(d.variacao_media_diaria_pct),
+    notaVoos,
+  );
 }
 
-function renderizarKpis() {
-  const mes = obterMes(estado.mesesAtras);
-  const posicao = obterPosicao(mes, estado.dia);
-
-  obterPorId("period-subtitle").textContent = `${estado.dia} de ${mes.rotulo}`;
-  renderizarKpiOrcamento({
-    idValor: "kpi-spent-value",
-    idChip: "kpi-spent-chip",
-    valor: posicao.gasto,
-    porcentagem: posicao.gasto_pct_orcamento,
-    nivel: posicao.gasto_nivel,
+/* ========== Gráfico de custo acumulado ========== */
+// Posiciona cada valor no índice (dia - 1) do eixo X
+function serieNoEixo(itens, tamanho) {
+  const dados = Array(tamanho).fill(null);
+  itens.forEach(({ dia, valor }) => {
+    if (dia >= 1 && dia <= tamanho) dados[dia - 1] = valor;
   });
-  renderizarKpiOrcamento({
-    idValor: "kpi-projection-value",
-    idChip: "kpi-projection-chip",
-    valor: posicao.projetado,
-    porcentagem: posicao.projetado_pct_orcamento,
-    nivel: posicao.projetado_nivel,
-  });
-  renderizarKpiVariacao(posicao, obterMes(estado.mesesAtras + 1));
-  renderizarKpiDiario(posicao);
-  renderizarContextoOrcamento(mes, posicao);
+  return dados;
 }
 
-/* ========== Gráfico (Chart.js) ========== */
-// Alinha a série ao eixo X (apenas posicionamento, sem cálculo de valores)
-const completarSerie = (lista, tamanho, deslocamento = 0) =>
-  Array.from({ length: tamanho }, (_valor, indice) => lista[indice - deslocamento] ?? null);
+// "mes_anterior_acumulado" pode vir como [numero] ou [{ dia, acumulado_brl }]
+const acumuladoAnterior = (d) =>
+  (d.mes_anterior_acumulado ?? []).map((item, indice) =>
+    typeof item === "object" && item !== null
+      ? { dia: item.dia, valor: item.acumulado_brl }
+      : { dia: indice + 1, valor: item },
+  );
 
-function gradientePreenchimentoAtual(contexto) {
-  const grafico = contexto.chart;
-  const { chartArea: areaGrafico } = grafico;
-  if (!areaGrafico) return "rgba(139,141,255,.15)";
-  const gradiente = grafico.ctx.createLinearGradient(0, areaGrafico.top, 0, areaGrafico.bottom);
+function gradientePreenchimento({ chart }) {
+  if (!chart.chartArea) return "rgba(139,141,255,.15)";
+  const gradiente = chart.ctx.createLinearGradient(0, chart.chartArea.top, 0, chart.chartArea.bottom);
   gradiente.addColorStop(0, "rgba(139,141,255,.3)");
   gradiente.addColorStop(1, "rgba(139,141,255,0)");
   return gradiente;
 }
 
-function montarDadosGrafico() {
-  const atual = obterMes(estado.mesesAtras);
-  const anterior = obterMes(estado.mesesAtras + 1);
-  const posicao = obterPosicao(atual, estado.dia);
-  const quantidadeDias = Math.max(atual.dias_no_mes, anterior ? anterior.dias_no_mes : 0);
-  const rotulos = Array.from({ length: quantidadeDias }, (_valor, indice) => indice + 1);
+function montarDadosGrafico(d) {
+  const anterior = acumuladoAnterior(d);
+  const tamanho = Math.max(d.dias_no_mes ?? 0, anterior.length);
+  const rotulos = Array.from({ length: tamanho }, (_v, i) => i + 1);
   const linha = { pointRadius: 0, pointHoverRadius: 4 };
 
   return {
@@ -213,7 +174,7 @@ function montarDadosGrafico() {
       {
         ...linha,
         label: "Mês anterior",
-        data: completarSerie(anterior ? anterior.acumulado_por_dia : [], quantidadeDias),
+        data: serieNoEixo(anterior, tamanho),
         borderColor: "#8e93c9",
         borderWidth: 2,
         order: 3,
@@ -221,17 +182,23 @@ function montarDadosGrafico() {
       {
         ...linha,
         label: "Atual",
-        data: completarSerie(atual.acumulado_por_dia.slice(0, estado.dia), quantidadeDias),
+        data: serieNoEixo(
+          (d.serie_diaria ?? []).map((i) => ({ dia: i.dia, valor: i.acumulado_brl })),
+          tamanho,
+        ),
         borderColor: "#8b8dff",
         borderWidth: 2.5,
         fill: "origin",
-        backgroundColor: gradientePreenchimentoAtual,
+        backgroundColor: gradientePreenchimento,
         order: 1,
       },
       {
         ...linha,
         label: "Projeção",
-        data: completarSerie(posicao.projecao_acumulada, quantidadeDias, estado.dia - 1),
+        data: serieNoEixo(
+          (d.projecao_serie ?? []).map((i) => ({ dia: i.dia, valor: i.acumulado_brl })),
+          tamanho,
+        ),
         borderColor: "#ffcd71",
         borderWidth: 2,
         borderDash: [6, 5],
@@ -240,7 +207,7 @@ function montarDadosGrafico() {
       {
         ...linha,
         label: "Orçamento",
-        data: rotulos.map(() => atual.orcamento),
+        data: rotulos.map(() => d.orcamento_mensal_brl),
         borderColor: "#ff6b7a",
         borderWidth: 1.5,
         borderDash: [2, 4],
@@ -251,23 +218,22 @@ function montarDadosGrafico() {
   };
 }
 
-/* Marcações desenhadas sobre o gráfico: linha de "Hoje", fechamento projetado e orçamento */
+/* Marcações sobre o gráfico: linha de "Hoje", rótulo do orçamento e ponto do fechamento projetado */
 const marcacoesGrafico = {
   id: "marcacoesMonTech",
   afterDatasetsDraw(grafico) {
     const { ctx, chartArea: area, scales } = grafico;
-    if (!area || !scales.x) return;
-    const atual = obterMes(estado.mesesAtras);
-    const posicao = obterPosicao(atual, estado.dia);
-    const xHoje = scales.x.getPixelForValue(estado.dia - 1);
-    const xFim = scales.x.getPixelForValue(atual.dias_no_mes - 1);
-    const yProjetado = scales.y.getPixelForValue(posicao.projetado);
-    const yOrcamento = scales.y.getPixelForValue(atual.orcamento);
+    const d = estado.atual;
+    if (!area || !scales.x || !d) return;
+
+    const xHoje = scales.x.getPixelForValue(d.dias_decorridos - 1);
+    const xFim = scales.x.getPixelForValue(d.dias_no_mes - 1);
+    const yProjetado = scales.y.getPixelForValue(d.projecao_fechamento_brl);
+    const yOrcamento = scales.y.getPixelForValue(d.orcamento_mensal_brl);
 
     ctx.save();
     ctx.font = "600 12px Inter, system-ui, sans-serif";
 
-    // linha vertical "Hoje"
     ctx.strokeStyle = "rgba(201,204,245,.4)";
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
@@ -275,16 +241,15 @@ const marcacoesGrafico = {
     ctx.lineTo(xHoje, area.bottom);
     ctx.stroke();
     ctx.setLineDash([]);
+
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = xHoje > area.right - 90 ? "right" : "left";
-    ctx.fillText(`Hoje · dia ${estado.dia}`, xHoje + (ctx.textAlign === "left" ? 6 : -6), area.bottom - 8);
+    ctx.fillText(`Hoje · dia ${d.dias_decorridos}`, xHoje + (ctx.textAlign === "left" ? 6 : -6), area.bottom - 8);
 
-    // orçamento
     ctx.fillStyle = "#ff6b7a";
     ctx.textAlign = "left";
-    ctx.fillText(`Orçamento ${formatarUsd(atual.orcamento)}`, area.left + 6, yOrcamento + 16);
+    ctx.fillText(`Orçamento ${formatarBrl(d.orcamento_mensal_brl)}`, area.left + 6, yOrcamento + 16);
 
-    // ponto no fim da projeção
     ctx.fillStyle = "#ffcd71";
     ctx.beginPath();
     ctx.arc(xFim, yProjetado, 4, 0, Math.PI * 2);
@@ -293,446 +258,346 @@ const marcacoesGrafico = {
   },
 };
 
+const estiloTooltip = {
+  backgroundColor: "#0b1030",
+  borderColor: "#1f2a63",
+  borderWidth: 1,
+  titleColor: "#ffffff",
+  bodyColor: "#ffffff",
+};
+
+function renderizarGrafico(d) {
+  new Chart($("main-chart"), {
+    type: "line",
+    data: montarDadosGrafico(d),
+    plugins: [marcacoesGrafico],
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 400 },
+      interaction: { mode: "index", intersect: false },
+      layout: { padding: { top: 4, right: 12 } },
+      scales: {
+        x: {
+          grid: { display: false },
+          border: { color: "#1f2a63" },
+          ticks: { color: "#c9ccf5", maxTicksLimit: 10, font: { size: 15 }, padding: 6 },
+        },
+        y: {
+          min: 0,
+          grid: { color: "#1f2a63" },
+          border: { display: false },
+          ticks: {
+            color: "#c9ccf5",
+            maxTicksLimit: 6,
+            font: { size: 15 },
+            padding: 8,
+            callback: (valor) => (valor / 1000).toFixed(0) + "k",
+          },
+        },
+      },
+      plugins: {
+        legend: { display: false }, // legenda customizada no HTML
+        tooltip: {
+          ...estiloTooltip,
+          titleFont: { size: 16, weight: "600" },
+          bodyFont: { size: 15 },
+          padding: 12,
+          boxPadding: 4,
+          filter: (item) => item.raw != null && item.dataset.label !== "Orçamento",
+          callbacks: {
+            title: (itens) => "Dia " + itens[0].label,
+            label: (item) => ` ${item.dataset.label}: ${formatarBrl(item.raw)}`,
+          },
+        },
+      },
+    },
+  });
+}
+
 /* ========== Composição do custo (pizza) ========== */
 const CORES_PIZZA = ["#8b8dff", "#b69cff", "#4fd1c5", "#ffcd71", "#34d77a", "#8e93c9"];
+const corDaFatia = (indice) => CORES_PIZZA[indice % CORES_PIZZA.length];
+
+function criarElemento(tag, classe, texto) {
+  const elemento = document.createElement(tag);
+  if (classe) elemento.className = classe;
+  if (texto != null) elemento.textContent = texto;
+  return elemento;
+}
 
 function criarPonto(indice) {
-  const ponto = document.createElement("span");
-  ponto.className = "pie-dot";
-  ponto.style.background = CORES_PIZZA[indice % CORES_PIZZA.length];
+  const ponto = criarElemento("span", "pie-dot");
+  ponto.style.background = corDaFatia(indice);
   return ponto;
 }
 
-// Legenda do card: apenas cor + nome da fatia
 function renderizarLegendaPizza(fatias) {
-  const lista = obterPorId("pie-legend");
-  lista.innerHTML = "";
-  fatias.forEach((fatia, indice) => {
-    const item = document.createElement("li");
-    item.className = "pie-item";
-    const nome = document.createElement("span");
-    nome.className = "pie-name";
-    nome.textContent = fatia.nome;
-    item.append(criarPonto(indice), nome);
-    lista.appendChild(item);
-  });
+  const lista = $("pie-legend");
+  lista.replaceChildren(
+    ...fatias.map((fatia, indice) => {
+      const item = criarElemento("li", "pie-item");
+      item.append(criarPonto(indice), criarElemento("span", "pie-name", fatia.categoria));
+      return item;
+    }),
+  );
 }
 
-// Modal de detalhes: nome, serviço AWS, valor e % de cada fatia + total
-function renderizarDetalhesPizza(fatias, posicao) {
-  obterPorId("pie-modal-subtitle").textContent =
-    "Gasto acumulado no mês até o dia " + estado.dia;
-  const lista = obterPorId("pie-detalhes");
-  lista.innerHTML = "";
-  fatias.forEach((fatia, indice) => {
-    const item = document.createElement("li");
-    item.className = "pie-item";
+function renderizarDetalhesPizza(d, fatias) {
+  $("pie-modal-subtitle").textContent = `Gasto acumulado no mês até o dia ${d.dias_decorridos}`;
 
-    const textos = document.createElement("div");
-    const nome = document.createElement("div");
-    nome.className = "pie-name";
-    nome.textContent = fatia.nome;
-    const aws = document.createElement("div");
-    aws.className = "pie-aws";
-    aws.textContent = fatia.servico_aws;
-    textos.append(nome, aws);
-
-    const valor = document.createElement("div");
-    valor.className = "pie-valor";
-    valor.textContent = formatarUsdCentavos(fatia.valor);
-    const pct = document.createElement("span");
-    pct.className = "pie-pct";
-    pct.textContent = formatarPorcentagemSimples(fatia.pct);
-    valor.appendChild(pct);
-
-    item.append(criarPonto(indice), textos, valor);
-    lista.appendChild(item);
+  const itens = fatias.map((fatia, indice) => {
+    const item = criarElemento("li", "pie-item");
+    const valor = criarElemento("div", "pie-valor", formatarBrlCentavos(fatia.valor_brl));
+    valor.append(criarElemento("span", "pie-pct", formatarPct(fatia.pct)));
+    item.append(criarPonto(indice), criarElemento("div", "pie-name", fatia.categoria), valor);
+    return item;
   });
 
-  const total = document.createElement("li");
-  total.className = "pie-item total";
-  const rotulo = document.createElement("span");
-  rotulo.className = "pie-name";
-  rotulo.textContent = "Total gasto no mês";
-  const valorTotal = document.createElement("span");
-  valorTotal.className = "pie-valor";
-  valorTotal.textContent = formatarUsdCentavos(posicao.gasto);
-  total.append(rotulo, valorTotal);
-  lista.appendChild(total);
+  const total = criarElemento("li", "pie-item total");
+  total.append(
+    criarElemento("span", "pie-name", "Total gasto no mês"),
+    criarElemento("span", "pie-valor", formatarBrlCentavos(d.gasto_mes_brl)),
+  );
+
+  $("pie-detalhes").replaceChildren(...itens, total);
 }
 
-// Porcentagem desenhada em cima de cada fatia (o valor em US$ aparece no tooltip e nos detalhes)
-const rotulosPizza = {
-  id: 'rotulosPizza',
+// Porcentagem desenhada sobre cada fatia
+const rotulosPizza = (fatias) => ({
+  id: "rotulosPizza",
   afterDatasetsDraw(grafico) {
-    const fatias = grafico.$fatias;
-    if (!fatias) return;
     const { ctx } = grafico;
     ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    ctx.shadowColor = 'rgba(0, 0, 0, .55)';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "rgba(0, 0, 0, .55)";
     ctx.shadowBlur = 3;
     grafico.getDatasetMeta(0).data.forEach((arco, indice) => {
       const pct = fatias[indice].pct;
-      const fatiaEstreita = pct < 10;
-      ctx.font = `700 ${fatiaEstreita ? 11 : 14}px Inter, system-ui, sans-serif`;
-      const anguloMedio = (arco.startAngle + arco.endAngle) / 2;
-      const multiplicadorRaio = fatiaEstreita ? 0.78 : 0.68;
-      const distancia = arco.outerRadius * multiplicadorRaio;
-      const x = arco.x + Math.cos(anguloMedio) * distancia;
-      const y = arco.y + Math.sin(anguloMedio) * distancia;
-      ctx.fillText(formatarPorcentagemSimples(pct), x, y);
+      const estreita = pct < 10;
+      ctx.font = `700 ${estreita ? 11 : 14}px Inter, system-ui, sans-serif`;
+      const angulo = (arco.startAngle + arco.endAngle) / 2;
+      const distancia = arco.outerRadius * (estreita ? 0.78 : 0.68);
+      ctx.fillText(
+        formatarPct(pct),
+        arco.x + Math.cos(angulo) * distancia,
+        arco.y + Math.sin(angulo) * distancia,
+      );
     });
-
     ctx.restore();
   },
-};
+});
 
+function renderizarPizza(d) {
+  const fatias = d.composicao ?? [];
+  if (!fatias.length) return; // seção continua oculta (atributo hidden no HTML)
 
-function renderizarPizza() {
-  const secao = obterPorId("pie-section");
-  const posicao = obterPosicao(obterMes(estado.mesesAtras), estado.dia);
-  const fatias = posicao.custo_por_servico;
-  if (!fatias || !fatias.length) {
-    secao.hidden = true;
-    return;
-  }
-  secao.hidden = false;
+  $("pie-section").hidden = false;
   renderizarLegendaPizza(fatias);
-  renderizarDetalhesPizza(fatias, posicao);
+  renderizarDetalhesPizza(d, fatias);
 
-  const dados = {
-    labels: fatias.map((fatia) => fatia.nome),
-    datasets: [
-      {
-        data: fatias.map((fatia) => fatia.valor),
-        backgroundColor: fatias.map((_fatia, indice) => CORES_PIZZA[indice % CORES_PIZZA.length]),
-        borderColor: "#080c26",
-        borderWidth: 2,
-
-      },
-    ],
-  };
-  if (!estado.graficoPizza) {
-    estado.graficoPizza = new Chart(obterPorId("pie-chart"), {
-      type: "pie",
-      data: dados,
-      plugins: [rotulosPizza],
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 400 },
-        plugins: {
-          legend: { display: false }, // legenda customizada no HTML
-          tooltip: {
-            backgroundColor: "#0b1030",
-            borderColor: "#1f2a63",
-            borderWidth: 1,
-            titleColor: "#ffffff",
-            bodyColor: "#ffffff",
-            titleFont: { size: 15, weight: "600" },
-            bodyFont: { size: 13 },
-            padding: 50,
-            callbacks: {
-              label: (item) => {
-                const fatia = estado.graficoPizza.$fatias[item.dataIndex];
-                return ` ${formatarUsd(fatia.valor)} (${formatarPorcentagemSimples(fatia.pct)})`;
-              },
+  new Chart($("pie-chart"), {
+    type: "pie",
+    plugins: [rotulosPizza(fatias)],
+    data: {
+      labels: fatias.map((f) => f.categoria),
+      datasets: [
+        {
+          data: fatias.map((f) => f.valor_brl),
+          backgroundColor: fatias.map((_f, i) => corDaFatia(i)),
+          borderColor: "#080c26",
+          borderWidth: 2,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 400 },
+      plugins: {
+        legend: { display: false }, // legenda customizada no HTML
+        tooltip: {
+          ...estiloTooltip,
+          titleFont: { size: 15, weight: "600" },
+          bodyFont: { size: 13 },
+          padding: 12,
+          callbacks: {
+            label: (item) => {
+              const fatia = fatias[item.dataIndex];
+              return ` ${formatarBrl(fatia.valor_brl)} (${formatarPct(fatia.pct)})`;
             },
           },
         },
       },
-    });
-  } else {
-    estado.graficoPizza.data = dados;
-  }
-  estado.graficoPizza.$fatias = fatias; // para o tooltip mostrar valor e % prontos do JSON
-  estado.graficoPizza.update();
-}
-
-function montarOpcoesGrafico() {
-  return {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: { duration: 400 },
-    interaction: { mode: "index", intersect: false },
-    layout: { padding: { top: 4, right: 12 } },
-    scales: {
-      x: {
-        grid: { display: false },
-        border: { color: "#1f2a63" },
-        ticks: { color: "#c9ccf5", maxTicksLimit: 10, font: { size: 15 }, padding: 6 },
-      },
-      y: {
-        min: 0, // máximo é automático (Chart.js)
-        grid: { color: "#1f2a63" },
-        border: { display: false },
-        ticks: {
-          color: "#c9ccf5",
-          maxTicksLimit: 6,
-          font: { size: 15 },
-          padding: 8,
-          callback: (valor) => (valor / 1000).toFixed(0) + "k",
-        },
-      },
     },
-    plugins: {
-      legend: { display: false }, // legenda customizada no HTML
-      tooltip: {
-        backgroundColor: "#0b1030",
-        borderColor: "#1f2a63",
-        borderWidth: 1,
-        titleColor: "#ffffff",
-        bodyColor: "#ffffff",
-        titleFont: { size: 16, weight: "600" },
-        bodyFont: { size: 15 },
-        padding: 12,
-        boxPadding: 4,
-        filter: (item) => item.raw != null && item.dataset.label !== "Orçamento",
-        callbacks: {
-          title: (itens) => "Dia " + itens[0].label,
-          label: (item) => ` ${item.dataset.label}: ${formatarUsd(item.raw)}`,
-        },
-      },
-    },
-  };
-}
-
-function renderizarGrafico() {
-  if (!estado.grafico) {
-    estado.grafico = new Chart(obterPorId("main-chart"), {
-      type: "line",
-      data: montarDadosGrafico(),
-      options: montarOpcoesGrafico(),
-      plugins: [marcacoesGrafico],
-    });
-    return;
-  }
-  estado.grafico.data = montarDadosGrafico();
-  estado.grafico.update();
-}
-
-/* ========== Relatórios (PDF) ========== */
-function montarDadosRelatorio(mesesAtras) {
-  return {
-    atual: obterMes(mesesAtras),
-    anterior: obterMes(mesesAtras + 1),
-  };
-}
-
-function desenharCabecalhoRelatorio(documento, rotulo) {
-  documento.setFillColor(10, 15, 26);
-  documento.rect(0, 0, 595, 84, "F");
-  documento.setTextColor(255, 255, 255);
-  documento.setFont("helvetica", "bold");
-  documento.setFontSize(18);
-  documento.text("MonTech · Relatório de Custos dos Serviços", 40, 40);
-  documento.setFont("helvetica", "normal");
-  documento.setFontSize(11);
-  documento.setTextColor(147, 163, 190);
-  documento.text(capitalizar(rotulo), 40, 62);
-  documento.setTextColor(30, 41, 59);
-}
-
-function desenharResumoRelatorio(documento, { atual, anterior }, posicaoY) {
-  const { resumo } = atual;
-  const linhas = [
-    ["Total gasto com serviços MonTech no mês", formatarUsdCentavos(resumo.total)],
-    [
-      anterior ? `Total do mês anterior (${anterior.rotulo})` : "Total do mês anterior",
-      anterior ? formatarUsdCentavos(anterior.resumo.total) : "-",
-    ],
-    [
-      "Variação vs. mês anterior",
-      resumo.variacao_pct != null ? formatarPorcentagem(resumo.variacao_pct) : "-",
-    ],
-    ["Orçamento mensal", formatarUsdCentavos(atual.orcamento)],
-    ["Orçamento consumido", formatarPorcentagemSimples(resumo.orcamento_consumido_pct)],
-    ["Gasto médio diário", formatarUsdCentavos(resumo.media_diaria)],
-  ];
-  const composicao = atual.posicao_por_dia?.[atual.dias_com_dados]?.custo_por_servico;
-  if (resumo.voos_total != null) {
-    linhas.push(["Voos no aeroporto no mês", formatarInteiro(resumo.voos_total)]);
-    if (anterior?.resumo.voos_total != null) {
-      linhas.push(["Voos no mês anterior", formatarInteiro(anterior.resumo.voos_total)]);
-    }
-  }
-  linhas.forEach(([rotulo, valor]) => {
-    documento.setFont("helvetica", "normal");
-    documento.setFontSize(11);
-    documento.text(rotulo, 40, posicaoY);
-    documento.setFont("helvetica", "bold");
-    documento.text(valor, 555, posicaoY, { align: "right" });
-    posicaoY += 20;
   });
-  if (composicao) {
-    posicaoY += 6;
-    documento.setFont("helvetica", "bold");
-    documento.text("Composição do custo", 40, posicaoY);
-    posicaoY += 18;
-    composicao.forEach((fatia) => {
-      documento.setFont("helvetica", "normal");
-      documento.text(`${fatia.nome} (${formatarPorcentagemSimples(fatia.pct)})`, 40, posicaoY);
-      documento.text(formatarUsdCentavos(fatia.valor), 555, posicaoY, { align: "right" });
-      posicaoY += 18;
+}
+
+/* ========== Relatório (PDF) ========== */
+function desenharCabecalhoPdf(pdf, rotulo) {
+  pdf.setFillColor(10, 15, 26);
+  pdf.rect(0, 0, 595, 84, "F");
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(18);
+  pdf.text("MonTech · Relatório de Custos dos Serviços", 40, 40);
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(11);
+  pdf.setTextColor(147, 163, 190);
+  pdf.text(capitalizar(rotulo), 40, 62);
+  pdf.setTextColor(30, 41, 59);
+}
+
+function desenharLinhaPdf(pdf, rotulo, valor, y, negrito = false) {
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(11);
+  pdf.text(rotulo, 40, y);
+  pdf.setFont("helvetica", negrito ? "bold" : "normal");
+  pdf.text(valor, 555, y, { align: "right" });
+}
+
+function desenharResumoPdf(pdf, d, y) {
+  const linhas = [
+    ["Total gasto com serviços MonTech no mês", formatarBrlCentavos(d.gasto_mes_brl)],
+    ["Total do mês anterior", formatarBrlCentavos(d.gasto_mes_anterior_brl)],
+    ["Variação vs. mês anterior", formatarPctComSinal(d.variacao_vs_mes_anterior_pct)],
+    ["Orçamento mensal", formatarBrlCentavos(d.orcamento_mensal_brl)],
+    ["Orçamento consumido", formatarPct(d.orcamento_consumido_pct)],
+    ["Gasto médio diário", formatarBrlCentavos(d.gasto_medio_diario_brl)],
+  ];
+  if (ehNumero(d.voos_mes)) {
+    linhas.push(["Voos no aeroporto no mês", formatarInteiro(d.voos_mes)]);
+    linhas.push(["Custo por voo", formatarBrlCentavos(d.custo_por_voo_brl)]);
+  }
+
+  linhas.forEach(([rotulo, valor]) => {
+    desenharLinhaPdf(pdf, rotulo, valor, y, true);
+    y += 20;
+  });
+
+  if (d.composicao?.length) {
+    y += 6;
+    pdf.setFont("helvetica", "bold");
+    pdf.text("Composição do custo", 40, y);
+    y += 18;
+    d.composicao.forEach((fatia) => {
+      desenharLinhaPdf(pdf, `${fatia.categoria} (${formatarPct(fatia.pct)})`, formatarBrlCentavos(fatia.valor_brl), y);
+      y += 18;
     });
   }
-  return posicaoY;
+  return y;
 }
 
-function desenharCabecalhoTabela(documento, posicaoY) {
-  documento.setFillColor(20, 30, 48);
-  documento.rect(34, posicaoY - 14, 527, 22, "F");
-  documento.setTextColor(255, 255, 255);
-  documento.setFont("helvetica", "bold");
-  documento.setFontSize(10);
-  documento.text("Dia", 40, posicaoY);
-  documento.text("Custo diário", 250, posicaoY, { align: "right" });
-  documento.text("Acumulado", 400, posicaoY, { align: "right" });
-  documento.text("Acum. mês anterior", 555, posicaoY, { align: "right" });
-  documento.setTextColor(30, 41, 59);
-  documento.setFont("helvetica", "normal");
-  return posicaoY + 22;
+function desenharCabecalhoTabelaPdf(pdf, y) {
+  pdf.setFillColor(20, 30, 48);
+  pdf.rect(34, y - 14, 527, 22, "F");
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(10);
+  pdf.text("Dia", 40, y);
+  pdf.text("Custo diário", 250, y, { align: "right" });
+  pdf.text("Acumulado", 400, y, { align: "right" });
+  pdf.text("Acum. mês anterior", 555, y, { align: "right" });
+  pdf.setTextColor(30, 41, 59);
+  pdf.setFont("helvetica", "normal");
+  return y + 22;
 }
 
-function desenharLinhasTabela(documento, { atual, anterior }, posicaoY) {
-  atual.total_execucao_por_dia.forEach((valor, indice) => {
-    if (posicaoY > 790) {
-      documento.addPage();
-      posicaoY = desenharCabecalhoTabela(documento, 50);
+function desenharTabelaPdf(pdf, d, y) {
+  const anterior = acumuladoAnterior(d);
+  (d.serie_diaria ?? []).forEach((linha, indice) => {
+    if (y > 790) {
+      pdf.addPage();
+      y = desenharCabecalhoTabelaPdf(pdf, 50);
     }
     if (indice % 2 === 0) {
-      documento.setFillColor(243, 246, 251);
-      documento.rect(34, posicaoY - 12, 527, 18, "F");
+      pdf.setFillColor(243, 246, 251);
+      pdf.rect(34, y - 12, 527, 18, "F");
     }
-    const acumuladoAnterior = anterior?.acumulado_por_dia[indice];
-    documento.text(String(indice + 1), 40, posicaoY);
-    documento.text(formatarUsdCentavos(valor), 250, posicaoY, { align: "right" });
-    documento.text(formatarUsdCentavos(atual.acumulado_por_dia[indice]), 400, posicaoY, { align: "right" });
-    documento.text(
-      acumuladoAnterior != null ? formatarUsdCentavos(acumuladoAnterior) : "-",
-      555,
-      posicaoY,
-      { align: "right" },
-    );
-    posicaoY += 18;
+    const doAnterior = anterior.find((item) => item.dia === linha.dia)?.valor;
+    pdf.text(String(linha.dia), 40, y);
+    pdf.text(formatarBrlCentavos(linha.gasto_brl), 250, y, { align: "right" });
+    pdf.text(formatarBrlCentavos(linha.acumulado_brl), 400, y, { align: "right" });
+    pdf.text(formatarBrlCentavos(doAnterior), 555, y, { align: "right" });
+    y += 18;
   });
 }
 
-function montarRelatorioPdf(mesesAtras) {
-  const relatorio = montarDadosRelatorio(mesesAtras);
-  const { atual } = relatorio;
-  const documento = new window.jspdf.jsPDF({ unit: "pt", format: "a4" });
-  desenharCabecalhoRelatorio(documento, atual.rotulo);
-  let posicaoY = desenharResumoRelatorio(documento, relatorio, 118) + 14;
-  posicaoY = desenharCabecalhoTabela(documento, posicaoY);
-  desenharLinhasTabela(documento, relatorio, posicaoY);
-  const nomeArquivo = `relatorio-servicos-montech-${atual.ano}-${String(atual.mes + 1).padStart(2, "0")}.pdf`;
-  return { nome: nomeArquivo, dados: documento.output("arraybuffer") };
-}
-
-function salvarPeloNavegador(relatorio) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([relatorio.dados], { type: "application/pdf" }));
-  link.download = relatorio.nome;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-
-async function baixarRelatorio(mesesAtras) {
-  const relatorio = montarRelatorioPdf(mesesAtras);
-  if (typeof claude !== "undefined" && typeof claude.use === "function") {
-    try {
-      const gerenciadorDownloads = await claude.use("downloads");
-      if (gerenciadorDownloads) {
-        await gerenciadorDownloads.save({ filename: relatorio.nome, data: relatorio.dados });
-        return;
-      }
-    } catch (erro) {
-      if (erro && erro.code === "declined") return;
-    }
-  }
-  salvarPeloNavegador(relatorio); // navegador comum (fora do claude.ai)
+function baixarRelatorio(registro) {
+  const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4" });
+  desenharCabecalhoPdf(pdf, rotuloMes(registro));
+  let y = desenharResumoPdf(pdf, registro, 118) + 14;
+  y = desenharCabecalhoTabelaPdf(pdf, y);
+  desenharTabelaPdf(pdf, registro, y);
+  pdf.save(`relatorio-servicos-montech-${registro.periodo}.pdf`);
 }
 
 /* ========== Histórico (modal) ========== */
-function htmlItemHistorico(mesesAtras) {
-  const mes = obterMes(mesesAtras);
-  return `
-    <div>
-      <div class="history-name">${mes.rotulo}</div>
-      <div class="history-meta">
-        <span>${formatarUsd(mes.resumo.total)}</span>
-        ${
-          mes.resumo.variacao_pct != null
-            ? `<span class="chip ${mes.resumo.variacao_nivel}">${formatarPorcentagem(mes.resumo.variacao_pct)}</span>`
-            : ""
-        }
-      </div>
-    </div>
-    <button class="btn small" type="button" data-back="${mesesAtras}">⬇ Baixar PDF</button>`;
-}
+const mesesFechados = () => estado.registros.slice(0, -1).reverse().slice(0, 6);
 
 function renderizarHistorico() {
-  const lista = obterPorId("history-list");
-  lista.innerHTML = "";
-  for (let mesesAtras = 1; mesesAtras <= 6; mesesAtras++) {
-    const mes = obterMes(mesesAtras);
-    if (!mes) break;
-    const itemLista = document.createElement("li");
-    itemLista.className = "history-item";
-    itemLista.id = `history-item-${mes.ano}-${mes.mes + 1}`;
-    itemLista.innerHTML = htmlItemHistorico(mesesAtras);
-    lista.appendChild(itemLista);
-  }
+  $("history-list").replaceChildren(
+    ...mesesFechados().map((registro) => {
+      const item = criarElemento("li", "history-item");
+
+      const info = criarElemento("div");
+      const meta = criarElemento("div", "history-meta");
+      meta.append(criarElemento("span", null, formatarBrl(registro.gasto_mes_brl)));
+      if (ehNumero(registro.variacao_vs_mes_anterior_pct)) {
+        meta.append(
+          criarElemento(
+            "span",
+            "chip " + nivelVariacao(registro.variacao_vs_mes_anterior_pct),
+            formatarPctComSinal(registro.variacao_vs_mes_anterior_pct),
+          ),
+        );
+      }
+      info.append(criarElemento("div", "history-name", rotuloMes(registro)), meta);
+
+      const botao = criarElemento("button", "btn small", "⬇ Baixar PDF");
+      botao.type = "button";
+      botao.dataset.periodo = registro.periodo;
+
+      item.append(info, botao);
+      return item;
+    }),
+  );
 }
 
-const abrirHistorico = () => {
-  renderizarHistorico();
-  obterPorId("history-modal").classList.add("open");
-};
-const fecharHistorico = () => obterPorId("history-modal").classList.remove("open");
-
-const abrirDetalhesPizza = () => obterPorId("pie-modal").classList.add("open");
-const fecharDetalhesPizza = () => obterPorId("pie-modal").classList.remove("open");
-
-/* ========== Render principal ========== */
-function renderizar() {
-  obterPorId("budget-input").value = obterMes(estado.mesesAtras).orcamento;
-  renderizarKpis();
-  renderizarGrafico();
-  renderizarPizza();
-}
+const alternarModal = (id, aberto) => $(id).classList.toggle("open", aberto);
 
 /* ========== Eventos ========== */
 function vincularEventos() {
-  obterPorId("btn-download-report").addEventListener("click", () => {
-    if (estado.faturamento) baixarRelatorio(1);
+  $("btn-download-report").addEventListener("click", () => {
+    const ultimoFechado = mesesFechados()[0];
+    if (ultimoFechado) baixarRelatorio(ultimoFechado);
   });
-  obterPorId("btn-history").addEventListener("click", () => {
-    if (estado.faturamento) abrirHistorico();
+  $("btn-history").addEventListener("click", () => {
+    renderizarHistorico();
+    alternarModal("history-modal", true);
   });
-  obterPorId("history-close").addEventListener("click", fecharHistorico);
-  obterPorId("pie-info-btn").addEventListener("click", abrirDetalhesPizza);
-  obterPorId("pie-modal-close").addEventListener("click", fecharDetalhesPizza);
-  obterPorId("pie-modal").addEventListener("click", (evento) => {
-    if (evento.target === obterPorId("pie-modal")) fecharDetalhesPizza();
+  $("history-close").addEventListener("click", () => alternarModal("history-modal", false));
+  $("pie-info-btn").addEventListener("click", () => alternarModal("pie-modal", true));
+  $("pie-modal-close").addEventListener("click", () => alternarModal("pie-modal", false));
+
+  ["history-modal", "pie-modal"].forEach((id) =>
+    $(id).addEventListener("click", (evento) => {
+      if (evento.target === $(id)) alternarModal(id, false);
+    }),
+  );
+
+  $("history-list").addEventListener("click", (evento) => {
+    const botao = evento.target.closest("button[data-periodo]");
+    const registro = botao && estado.registros.find((r) => r.periodo === botao.dataset.periodo);
+    if (registro) baixarRelatorio(registro);
   });
-  obterPorId("history-modal").addEventListener("click", (evento) => {
-    if (evento.target === obterPorId("history-modal")) fecharHistorico();
-  });
-  obterPorId("history-list").addEventListener("click", (evento) => {
-    const botao = evento.target.closest("button[data-back]");
-    if (botao) baixarRelatorio(+botao.dataset.back);
-  });
+
   document.addEventListener("keydown", (evento) => {
     if (evento.key === "Escape") {
-      fecharHistorico();
-      fecharDetalhesPizza();
+      alternarModal("history-modal", false);
+      alternarModal("pie-modal", false);
     }
   });
 }
@@ -741,18 +606,22 @@ function vincularEventos() {
 async function iniciar() {
   vincularEventos();
   try {
-    estado.faturamento = await carregarFaturamento();
-    estado.chavesMeses = Object.keys(estado.faturamento.meses).sort();
-    estado.mesesAtras = 0; // sempre o mês mais recente
-    estado.dia = obterMes(0).dias_com_dados; // sempre o último dia com dados
-    renderizar();
+    estado.registros = normalizarRegistros(await carregarDados());
+    if (!estado.registros.length) {
+      throw new Error("Nenhum dado financeiro encontrado para esse aeroporto.");
+    }
+
+    estado.atual = estado.registros[estado.registros.length - 1];
+    const temHistorico = estado.registros.length > 1;
+    $("btn-download-report").disabled = !temHistorico;
+    $("btn-history").disabled = !temHistorico;
+
+    renderizarKpis(estado.atual);
+    renderizarGrafico(estado.atual);
+    renderizarPizza(estado.atual);
   } catch (erro) {
     console.error(erro);
-    mostrarErro(
-      location.protocol === "file:"
-        ? "Não foi possível carregar billing-mock.json abrindo o HTML direto do disco (file://). Rode um servidor local, por exemplo: python -m http.server, e acesse http://localhost:8000."
-        : "Não foi possível carregar os dados de faturamento: " + erro.message,
-    );
+    mostrarErro("Não foi possível carregar os dados de faturamento: " + erro.message);
   }
 }
 

@@ -51,7 +51,27 @@ async function lerJsonNoS3(chave) {
   return JSON.parse(conteudo);
 }
 
+async function baixarRelatorioFinanceiro(idEmpresa, idAeroporto, anoMes) {
+  var chave =
+    PREFIXO_GOLD +
+    "/" +
+    idEmpresa +
+    "/" +
+    idAeroporto +
+    "/relatorios/" +
+    anoMes +
+    ".pdf";
+
+  return s3
+    .getObject({
+      Bucket: BUCKET_FINANCEIRO,
+      Key: chave,
+    })
+    .promise();
+}
+
 module.exports = {
   listarObjetosFinanceiros,
   lerJsonNoS3,
+  baixarRelatorioFinanceiro,
 };

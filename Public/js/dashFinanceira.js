@@ -1,6 +1,5 @@
 /* ========== Utilitários ========== */
 const $ = (id) => document.getElementById(id);
-const capitalizar = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 /* ========== Formatadores (apenas exibição) ========== */
 const SEM_DADO = "—";
@@ -39,12 +38,19 @@ const estado = {
 };
 
 /* ========== Dados ========== */
-async function carregarDados() {
+function obterIdentificadoresSessao() {
   const idEmpresa = sessionStorage.getItem("EMPRESA_ID");
   const idAeroporto = sessionStorage.getItem("AEROPORTO_ID");
+
   if (!idEmpresa || !idAeroporto) {
-    throw new Error("Sessão inválida: EMPRESA_ID ou AEROPORTO_ID não encontrados.");
+    throw new Error("Sessao invalida: EMPRESA_ID ou AEROPORTO_ID nao encontrados.");
   }
+
+  return { idEmpresa, idAeroporto };
+}
+
+async function carregarDados() {
+  const { idEmpresa, idAeroporto } = obterIdentificadoresSessao();
 
   const url = `/dashFinanceira/${encodeURIComponent(idEmpresa)}/${encodeURIComponent(idAeroporto)}`;
   const resposta = await fetch(url, { cache: "no-store" });
@@ -435,103 +441,35 @@ function renderizarPizza(d) {
   });
 }
 
-/* ========== Relatório (PDF) ========== */
-function desenharCabecalhoPdf(pdf, rotulo) {
-  pdf.setFillColor(10, 15, 26);
-  pdf.rect(0, 0, 595, 84, "F");
-  pdf.setTextColor(255, 255, 255);
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(18);
-  pdf.text("MonTech · Relatório de Custos dos Serviços", 40, 40);
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(11);
-  pdf.setTextColor(147, 163, 190);
-  pdf.text(capitalizar(rotulo), 40, 62);
-  pdf.setTextColor(30, 41, 59);
+function nomeArquivoDoHeader(contentDisposition) {
+  if (!contentDisposition) return null;
+
+  const nome = contentDisposition.match(/filename="?([^";]+)"?/i);
+  return nome && nome[1] ? nome[1] : null;
 }
 
-function desenharLinhaPdf(pdf, rotulo, valor, y, negrito = false) {
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(11);
-  pdf.text(rotulo, 40, y);
-  pdf.setFont("helvetica", negrito ? "bold" : "normal");
-  pdf.text(valor, 555, y, { align: "right" });
-}
+async function baixarRelatorio(periodo) {
+  const { idEmpresa, idAeroporto } = obterIdentificadoresSessao();
+  const url = `/dashFinanceira/${encodeURIComponent(idEmpresa)}/${encodeURIComponent(idAeroporto)}/relatorios/${encodeURIComponent(periodo)}`;
+  const resposta = await fetch(url, { cache: "no-store" });
 
-function desenharResumoPdf(pdf, d, y) {
-  const linhas = [
-    ["Total gasto com serviços MonTech no mês", formatarBrlCentavos(d.gasto_mes_brl)],
-    ["Total do mês anterior", formatarBrlCentavos(d.gasto_mes_anterior_brl)],
-    ["Variação vs. mês anterior", formatarPctComSinal(d.variacao_vs_mes_anterior_pct)],
-    ["Orçamento mensal", formatarBrlCentavos(d.orcamento_mensal_brl)],
-    ["Orçamento consumido", formatarPct(d.orcamento_consumido_pct)],
-    ["Gasto médio diário", formatarBrlCentavos(d.gasto_medio_diario_brl)],
-  ];
-  if (ehNumero(d.voos_mes)) {
-    linhas.push(["Voos no aeroporto no mês", formatarInteiro(d.voos_mes)]);
-    linhas.push(["Custo por voo", formatarBrlCentavos(d.custo_por_voo_brl)]);
+  if (!resposta.ok) {
+    throw new Error(`HTTP ${resposta.status} ao baixar relatorio.`);
   }
 
-  linhas.forEach(([rotulo, valor]) => {
-    desenharLinhaPdf(pdf, rotulo, valor, y, true);
-    y += 20;
-  });
+  const blob = await resposta.blob();
+  const nomeArquivo =
+    nomeArquivoDoHeader(resposta.headers.get("Content-Disposition")) ||
+    `relatorio-servicos-montech-${String(periodo).replace(/[^0-9]/g, "")}.pdf`;
 
-  if (d.composicao?.length) {
-    y += 6;
-    pdf.setFont("helvetica", "bold");
-    pdf.text("Composição do custo", 40, y);
-    y += 18;
-    d.composicao.forEach((fatia) => {
-      desenharLinhaPdf(pdf, `${fatia.categoria} (${formatarPct(fatia.pct)})`, formatarBrlCentavos(fatia.valor_brl), y);
-      y += 18;
-    });
-  }
-  return y;
-}
-
-function desenharCabecalhoTabelaPdf(pdf, y) {
-  pdf.setFillColor(20, 30, 48);
-  pdf.rect(34, y - 14, 527, 22, "F");
-  pdf.setTextColor(255, 255, 255);
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(10);
-  pdf.text("Dia", 40, y);
-  pdf.text("Custo diário", 250, y, { align: "right" });
-  pdf.text("Acumulado", 400, y, { align: "right" });
-  pdf.text("Acum. mês anterior", 555, y, { align: "right" });
-  pdf.setTextColor(30, 41, 59);
-  pdf.setFont("helvetica", "normal");
-  return y + 22;
-}
-
-function desenharTabelaPdf(pdf, d, y) {
-  const anterior = acumuladoAnterior(d);
-  (d.serie_diaria ?? []).forEach((linha, indice) => {
-    if (y > 790) {
-      pdf.addPage();
-      y = desenharCabecalhoTabelaPdf(pdf, 50);
-    }
-    if (indice % 2 === 0) {
-      pdf.setFillColor(243, 246, 251);
-      pdf.rect(34, y - 12, 527, 18, "F");
-    }
-    const doAnterior = anterior.find((item) => item.dia === linha.dia)?.valor;
-    pdf.text(String(linha.dia), 40, y);
-    pdf.text(formatarBrlCentavos(linha.gasto_brl), 250, y, { align: "right" });
-    pdf.text(formatarBrlCentavos(linha.acumulado_brl), 400, y, { align: "right" });
-    pdf.text(formatarBrlCentavos(doAnterior), 555, y, { align: "right" });
-    y += 18;
-  });
-}
-
-function baixarRelatorio(registro) {
-  const pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4" });
-  desenharCabecalhoPdf(pdf, rotuloMes(registro));
-  let y = desenharResumoPdf(pdf, registro, 118) + 14;
-  y = desenharCabecalhoTabelaPdf(pdf, y);
-  desenharTabelaPdf(pdf, registro, y);
-  pdf.save(`relatorio-servicos-montech-${registro.periodo}.pdf`);
+  const href = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = nomeArquivo;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(href);
 }
 
 /* ========== Histórico (modal) ========== */
@@ -543,18 +481,7 @@ function renderizarHistorico() {
       const item = criarElemento("li", "history-item");
 
       const info = criarElemento("div");
-      const meta = criarElemento("div", "history-meta");
-      meta.append(criarElemento("span", null, formatarBrl(registro.gasto_mes_brl)));
-      if (ehNumero(registro.variacao_vs_mes_anterior_pct)) {
-        meta.append(
-          criarElemento(
-            "span",
-            "chip " + nivelVariacao(registro.variacao_vs_mes_anterior_pct),
-            formatarPctComSinal(registro.variacao_vs_mes_anterior_pct),
-          ),
-        );
-      }
-      info.append(criarElemento("div", "history-name", rotuloMes(registro)), meta);
+      info.append(criarElemento("div", "history-name", rotuloMes(registro)));
 
       const botao = criarElemento("button", "btn small", "⬇ Baixar PDF");
       botao.type = "button";
@@ -570,9 +497,15 @@ const alternarModal = (id, aberto) => $(id).classList.toggle("open", aberto);
 
 /* ========== Eventos ========== */
 function vincularEventos() {
-  $("btn-download-report").addEventListener("click", () => {
+  $("btn-download-report").addEventListener("click", async () => {
     const ultimoFechado = mesesFechados()[0];
-    if (ultimoFechado) baixarRelatorio(ultimoFechado);
+    if (!ultimoFechado) return;
+
+    try {
+      await baixarRelatorio(ultimoFechado.periodo);
+    } catch (erro) {
+      mostrarErro("Nao foi possivel baixar o relatorio do ultimo mes: " + erro.message);
+    }
   });
   $("btn-history").addEventListener("click", () => {
     renderizarHistorico();
@@ -588,10 +521,16 @@ function vincularEventos() {
     }),
   );
 
-  $("history-list").addEventListener("click", (evento) => {
+  $("history-list").addEventListener("click", async (evento) => {
     const botao = evento.target.closest("button[data-periodo]");
     const registro = botao && estado.registros.find((r) => r.periodo === botao.dataset.periodo);
-    if (registro) baixarRelatorio(registro);
+    if (!registro) return;
+
+    try {
+      await baixarRelatorio(registro.periodo);
+    } catch (erro) {
+      mostrarErro("Nao foi possivel baixar o relatorio selecionado: " + erro.message);
+    }
   });
 
   document.addEventListener("keydown", (evento) => {
@@ -607,6 +546,7 @@ async function iniciar() {
   vincularEventos();
   try {
     estado.registros = normalizarRegistros(await carregarDados());
+    console.log(`Dados financeiros carregados: ${estado.registros.length} registro(s) encontrado(s).`);
     if (!estado.registros.length) {
       throw new Error("Nenhum dado financeiro encontrado para esse aeroporto.");
     }

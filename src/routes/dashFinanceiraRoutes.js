@@ -6,4 +6,8 @@ router.get("/:idEmpresa/:idAeroporto", function (req, res) {
   dashFinanceiraController.buscarDados(req, res);
 });
 
+router.get("/:idEmpresa/:idAeroporto/relatorios/:periodo", function (req, res) {
+  dashFinanceiraController.baixarRelatorio(req, res);
+});
+
 module.exports = router;

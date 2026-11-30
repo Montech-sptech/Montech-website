@@ -1,1188 +1,697 @@
 
-/* ==========================================
-   1. IDENTIDADE VISUAL MONTECH
-   ========================================== */
-
+/* 1. Identidade visual e estrutura */
 :root {
-  --fundo: #080c26;
-  --card: rgba(7, 11, 37, .95);
-  --superficie: #0b1033;
-  --borda: #1f2a63;
-
-  --texto: #ffffff;
-  --suave: #c9ccf5;
-
-  --destaque: #8b8dff;
-  --azul: #4fa3ff;
-  --ciano: #5fd0ef;
-  --vermelho: #ff6b7a;
-  --roxo: #a78bfa;
-
-  --gradiente: linear-gradient(
-    135deg, #4a3dff, #3d5bff
-  );
+    --fundo: #080c26;
+    --card: rgba(7, 11, 37, .95);
+    --superficie: #0b1033;
+    --borda: #1f2a63;
+    --texto: #ffffff;
+    --suave: #c9ccf5;
+    --destaque: #8b8dff;
+    --azul: #4fa3ff;
+    --ciano: #5fd0ef;
+    --vermelho: #ff6b7a;
+    --roxo: #a78bfa;
+    --gradiente: linear-gradient(135deg, #4a3dff, #3d5bff);
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html {
-  width: 100%;
-}
+*, *::before, *::after { box-sizing: border-box; }
 
 body {
-  margin: 0;
-  background: var(--fundo);
-  color: var(--texto);
-  font: 14px Inter, Arial, sans-serif;
+    margin: 0;
+    background: var(--fundo);
+    color: var(--texto);
+    font: 14px Inter, Arial, sans-serif;
 }
 
-button,
-input,
-select {
-  font: inherit;
-}
+[hidden] { display: none !important; }
 
-button {
-  cursor: pointer;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-tr:focus-visible {
-  outline: 2px solid var(--destaque);
-  outline-offset: 2px;
-}
-
-h1,
-h2,
-.valor-kpi {
-  font-family: "Space Grotesk", Inter, sans-serif;
-}
-
-h1 {
-  margin: 0;
-  font-size: 30px;
-  line-height: 1.2;
-}
-
-h2 {
-  margin: 0;
-  font-size: 17px;
-  line-height: 1.3;
-}
-
-p {
-  margin: 4px 0;
-  color: var(--suave);
-  line-height: 1.45;
+.conteudo-diagnostico {
+    min-width: 0;
+    min-height: 100vh;
+    margin-left: var(--largura-sidebar, 80px);
 }
 
 .pagina {
-  max-width: 1600px;
-  min-height: 100vh;
-
-  margin: auto;
-  padding: 14px 20px;
-
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-height: 100vh;
+    padding: 20px 24px;
 }
 
-.painel,
-.aeroporto,
-.kpi {
-  background: var(--card);
-  border: 1px solid var(--borda);
-  border-radius: 12px;
+.pagina h1, .pagina h2, .valor-kpi {
+    font-family: "Space Grotesk", Inter, sans-serif;
 }
 
+.pagina h1 { margin: 0; font-size: 30px; line-height: 1.2; }
+.pagina h2 { margin: 0; font-size: 17px; line-height: 1.3; }
+.pagina p { margin: 4px 0; color: var(--suave); line-height: 1.45; }
 
-/* ==========================================
-   2. CABEÇALHO
-   ========================================== */
-
-.topo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
+.painel, .aeroporto, .kpi {
+    background: var(--card);
+    border: 1px solid var(--borda);
+    border-radius: 12px;
 }
 
-.identificacao {
-  min-width: 0;
+.pagina button, .pagina input, .pagina select { font: inherit; }
+.pagina button { cursor: pointer; }
+.pagina button:disabled { opacity: .45; cursor: not-allowed; }
+
+.pagina :is(button, input, select, tr):focus-visible {
+    outline: 2px solid var(--destaque);
+    outline-offset: 2px;
 }
 
-.identificacao p {
-  margin-top: 5px;
-  font-size: 13px;
+/* 2. Cabeçalho e filtros */
+.topo, .contexto-filtros, .cabecalho-secao,
+.kpi-cabecalho, .topo-analise, .mini-topo,
+.mini-rodape, .tabela-legenda, .paginacao,
+.detalhes-titulo {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
 }
+
+.topo { align-items: center; gap: 18px; }
+.identificacao, .descricao-analise { min-width: 0; }
+.identificacao p { font-size: 13px; }
 
 .aeroporto {
-  min-width: 235px;
-  padding: 10px 13px;
-
-  display: grid;
-  gap: 4px;
+    display: grid;
+    min-width: 235px;
+    gap: 4px;
+    padding: 10px 13px;
 }
 
-.aeroporto strong {
-  font-size: 13px;
+.aeroporto strong { font-size: 13px; }
+
+.aeroporto span, .aeroporto small,
+.contexto-filtros, .cabecalho-secao p,
+.descricao-analise p {
+    color: var(--suave);
+    font-size: 12px;
 }
-
-.aeroporto span,
-.aeroporto small {
-  color: var(--suave);
-  font-size: 12px;
-}
-
-.aviso-demo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  color: #d8d4ff;
-  font-size: 12px;
-}
-
-.ponto-demo {
-  width: 7px;
-  height: 7px;
-  flex-shrink: 0;
-
-  background: var(--roxo);
-  border-radius: 50%;
-}
-
-
-/* ==========================================
-   3. FILTROS GERAIS
-   ========================================== */
 
 .barra-filtros {
-  display: grid;
-
-  grid-template-columns:
-    minmax(100px, .7fr)
-    minmax(155px, 1fr)
-    minmax(185px, 1fr)
-    minmax(150px, .85fr);
-
-  align-items: end;
-  gap: 12px;
+    display: grid;
+    grid-template-columns: minmax(100px, .7fr) repeat(2, minmax(155px, 1fr));
+    gap: 12px;
+    align-items: end;
 }
 
-.barra-filtros label {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-
-  color: var(--suave);
-  font-size: 12px;
-  font-weight: 500;
+.barra-filtros:has(#campo-data:not([hidden])) {
+    grid-template-columns: minmax(100px, .7fr) repeat(2, minmax(155px, 1fr)) minmax(150px, .85fr);
 }
 
-select,
-input[type="date"],
-input[type="search"],
-.botao {
-  min-width: 0;
-  min-height: 36px;
-
-  padding: 7px 10px;
-
-  color: var(--texto);
-  background: var(--superficie);
-  border: 1px solid #27337a;
-  border-radius: 7px;
-
-  font-size: 13px;
+.barra-filtros label, .label-busca, .campo-episodio {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    color: var(--suave);
+    font-size: 12px;
 }
 
-select,
-input[type="date"],
-input[type="search"] {
-  width: 100%;
+.pagina select, .pagina input, .botao {
+    min-width: 0;
+    min-height: 36px;
+    padding: 7px 10px;
+    color: var(--texto);
+    background: var(--superficie);
+    border: 1px solid #27337a;
+    border-radius: 7px;
+    font-size: 13px;
 }
 
-input[type="date"] {
-  color-scheme: dark;
+.pagina select, .pagina input { width: 100%; }
+.pagina input[type="date"] { color-scheme: dark; }
+.pagina input::placeholder { color: #a9add3; }
+
+.pagina :is(select, input, .botao):hover:not(:disabled) {
+    border-color: var(--destaque);
 }
 
-input::placeholder {
-  color: #a9add3;
+.pagina .botao {
+    color: var(--destaque);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
-select:hover,
-input:hover,
-.botao:hover:not(:disabled) {
-  border-color: var(--destaque);
+.contexto-filtros, .tabela-legenda {
+    flex-wrap: wrap;
+    align-items: center;
 }
 
-.botao {
-  width: auto;
-  color: var(--destaque);
-  font-weight: 600;
-  white-space: nowrap;
+.pagina .status-diagnostico,
+.pagina .erro {
+    margin: 0;
+    padding: 9px 12px;
+    background: var(--superficie);
+    border: 1px solid var(--borda);
+    border-left: 3px solid var(--destaque);
+    border-radius: 7px;
+    font-size: 12px;
 }
 
-.botao:disabled {
-  opacity: .45;
-  cursor: not-allowed;
+.pagina .erro {
+    color: var(--vermelho);
+    border-left-color: var(--vermelho);
 }
 
-.contexto-filtros {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 5px 15px;
-
-  color: var(--suave);
-  font-size: 12px;
-}
-
-
-/* ==========================================
-   4. KPIs
-   ========================================== */
-
+/* 3. Indicadores */
 .kpis {
-  display: grid;
-  grid-template-columns: repeat(
-    4, minmax(0, 1fr)
-  );
-  gap: 10px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
 }
 
 .kpi {
-  min-width: 0;
-  min-height: 116px;
-
-  padding: 10px 13px;
-
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 116px;
+    padding: 10px 13px;
 }
 
-.kpi-cabecalho {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 7px;
-}
-
-.kpi-titulo {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
+.kpi-titulo { font-size: 13px; font-weight: 600; }
 .valor-kpi {
-  font-size: 29px;
-  font-weight: 700;
-  line-height: 1.08;
-
-  overflow-wrap: anywhere;
+    font-size: 29px;
+    font-weight: 700;
+    line-height: 1.08;
+    overflow-wrap: anywhere;
 }
 
-.kpi small {
-  color: var(--suave);
-  font-size: 12px;
-  line-height: 1.35;
+.kpi small { color: var(--suave); font-size: 12px; line-height: 1.35; }
+
+/* 4. Tooltips */
+.pagina .ajuda {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 19px;
+    height: 19px;
+    min-width: 19px;
+    padding: 0;
+    color: #d8d4ff;
+    background: #262b65;
+    border: 1px solid #555fb4;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
 }
 
-
-/* ==========================================
-   5. TOOLTIP GLOBAL
-   ========================================== */
-
-.ajuda {
-  display: inline-grid;
-  place-items: center;
-
-  width: 19px;
-  height: 19px;
-  min-width: 19px;
-
-  padding: 0;
-
-  color: #d8d4ff;
-  background: #262b65;
-
-  border: 1px solid #555fb4;
-  border-radius: 50%;
-
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.ajuda:hover,
-.ajuda:focus-visible {
-  color: white;
-  background: #4446ab;
+.pagina .ajuda:hover, .pagina .ajuda:focus-visible {
+    color: white;
+    background: #4446ab;
 }
 
 .tooltip-global {
-  position: fixed;
-  z-index: 1000;
-
-  width: max-content;
-  max-width: min(320px, calc(100vw - 24px));
-
-  padding: 11px 13px;
-
-  color: #ffffff;
-  background: #202957;
-
-  border: 1px solid #6975c7;
-  border-radius: 9px;
-
-  box-shadow: 0 10px 30px #0009;
-
-  font-size: 13px;
-  line-height: 1.5;
-
-  white-space: normal;
-  pointer-events: none;
+    position: fixed;
+    z-index: 1000;
+    width: max-content;
+    max-width: min(320px, calc(100vw - 24px));
+    padding: 11px 13px;
+    color: white;
+    background: #202957;
+    border: 1px solid #6975c7;
+    border-radius: 9px;
+    box-shadow: 0 10px 30px #0009;
+    font-size: 13px;
+    line-height: 1.5;
+    pointer-events: none;
 }
 
-
-/* ==========================================
-   6. COMPARAÇÃO DOS RECURSOS
-   ========================================== */
-
-.comparacao-painel {
-  padding: 11px 13px;
-}
-
-.cabecalho-secao {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-}
-
-.cabecalho-secao p {
-  font-size: 12px;
-}
+/* 5. Comparação dos recursos */
+.comparacao-painel { padding: 11px 13px; }
 
 .etiqueta {
-  flex-shrink: 0;
-
-  padding: 5px 8px;
-
-  color: var(--suave);
-  border: 1px solid var(--borda);
-  border-radius: 6px;
-
-  font-size: 11px;
+    flex-shrink: 0;
+    align-self: flex-start;
+    padding: 5px 8px;
+    color: var(--suave);
+    border: 1px solid var(--borda);
+    border-radius: 6px;
+    font-size: 11px;
 }
 
 .comparacao {
-  display: grid;
-  grid-template-columns: repeat(
-    6, minmax(0, 1fr)
-  );
-
-  gap: 8px;
-  margin-top: 9px;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 9px;
 }
 
-.mini {
-  min-width: 0;
-  min-height: 88px;
-
-  display: grid;
-  grid-template-rows: auto 34px auto;
-  gap: 5px;
-
-  padding: 8px 10px;
-
-  color: var(--texto);
-  background: var(--superficie);
-
-  border: 1px solid #293462;
-  border-radius: 9px;
-
-  text-align: left;
-
-  transition:
-    border-color .2s ease,
-    background .2s ease;
+.pagina .mini {
+    display: grid;
+    grid-template-rows: auto 34px auto;
+    gap: 5px;
+    min-width: 0;
+    min-height: 88px;
+    padding: 8px 10px;
+    text-align: left;
+    color: var(--texto);
+    background: var(--superficie);
+    border: 1px solid #293462;
+    border-radius: 9px;
+    transition: background .2s, border-color .2s;
 }
 
-.mini:hover {
-  background: #111943;
-  border-color: #6876de;
+.pagina .mini:hover {
+    background: #111943;
+    border-color: #6876de;
 }
 
-.mini.ativo {
-  background: rgba(74, 61, 255, .15);
-  border-color: var(--destaque);
+.pagina .mini.ativo {
+    background: rgba(74, 61, 255, .15);
+    border-color: var(--destaque);
 }
 
-.mini-topo,
-.mini-rodape {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
+.mini-topo, .mini-rodape {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
 }
 
-.mini-nome {
-  min-width: 0;
-  font-size: 12px;
-  font-weight: 600;
+.mini-nome { font-size: 12px; font-weight: 600; }
+
+.mini-pico, .mini-limite, .mini-status {
+    color: var(--suave);
+    font-size: 10px;
 }
 
-.mini-pico {
-  color: var(--suave);
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.mini-pico.alto {
-  color: #ff9eaa;
+.mini-pico.alto, .valor-alto {
+    color: #ff9eaa !important;
+    font-weight: 600;
 }
 
 .mini-chart {
-  display: block;
-  width: 100%;
-  height: 34px;
+    display: block;
+    width: 100%;
+    height: 34px;
 }
 
-.mini-limite,
-.mini-status {
-  color: var(--suave);
-  font-size: 10px;
-  white-space: nowrap;
-}
+.mini-status { display: inline-flex; align-items: center; gap: 5px; }
+.mini-status i { width: 6px; height: 6px; border-radius: 50%; }
+.mini-status .alerta { background: var(--vermelho); }
+.mini-status .normal { background: var(--ciano); }
 
-.mini-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.mini-status i {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 50%;
-}
-
-.mini-status i.alerta {
-  background: var(--vermelho);
-}
-
-.mini-status i.normal {
-  background: var(--ciano);
-}
-
-
-/* ==========================================
-   7. GRID PRINCIPAL
-   ========================================== */
-
+/* 6. Área de investigação */
 .investigacao-grid {
-  display: grid;
-
-  grid-template-columns:
-    minmax(0, 1.7fr)
-    minmax(360px, 1fr);
-
-  gap: 12px;
-
-  min-height: 510px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(360px, 1fr);
+    gap: 12px;
 }
 
-.painel-grafico,
-.painel-tabela {
-  min-width: 0;
-  min-height: 0;
-  padding: 13px;
+.painel-grafico, .painel-tabela {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 510px;
+    gap: 10px;
+    padding: 13px;
 }
 
-.painel-grafico {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-
-/* ==========================================
-   8. CABEÇALHO DO GRÁFICO
-   ========================================== */
-
-.topo-analise {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.descricao-analise {
-  min-width: 0;
-}
-
-.descricao-analise p {
-  font-size: 12px;
+.acoes-episodio, .rotulo-episodio, .grupo-filtro-tabela {
+    display: flex;
+    align-items: center;
+    gap: 7px;
 }
 
 .acoes-episodio {
-  display: flex;
-  align-items: flex-end;
-  gap: 7px;
-  flex-shrink: 0;
+    align-items: flex-end;
+    flex-shrink: 0;
 }
 
-.campo-episodio {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-}
-
-.rotulo-episodio {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.rotulo-episodio label {
-  color: var(--suave);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.rotulo-episodio .ajuda {
-  width: 17px;
-  height: 17px;
-  min-width: 17px;
-}
-
-.campo-episodio select {
-  width: 170px;
-}
-
-
-/* ==========================================
-   9. LEGENDA DO GRÁFICO
-   ========================================== */
+.campo-episodio select { width: 170px; }
 
 .legenda {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-
-  gap: 7px 12px;
-
-  color: var(--suave);
-  font-size: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px 12px;
+    color: var(--suave);
+    font-size: 12px;
 }
 
 .legenda span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
 }
 
-.linha,
-.faixa {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 16px;
-  height: 3px;
+.linha, .faixa {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 16px;
+    height: 3px;
 }
 
-.linha.azul {
-  background: var(--azul);
-}
-
-.linha.ciano {
-  background: var(--ciano);
-}
+.linha.azul { background: var(--azul); }
+.linha.ciano { background: var(--ciano); }
 
 .linha.vermelha {
-  height: 0;
-  border-top: 2px dashed var(--vermelho);
+    height: 0;
+    border-top: 2px dashed var(--vermelho);
 }
 
-.faixa {
-  height: 9px;
-}
-
-.faixa.azul-claro {
-  background: #4fa3ff55;
-}
-
-.faixa.roxa {
-  background: #a78bfa66;
-}
-
-
-/* ==========================================
-   10. EXPLICAÇÃO DE EPISÓDIO
-   ========================================== */
-
-.explicacao-episodio {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-
-  padding: 9px 12px;
-
-  background: rgba(139, 141, 255, .07);
-
-  border-left: 3px solid var(--destaque);
-  border-radius: 6px;
-}
-
-.explicacao-episodio-titulo {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-
-  flex-shrink: 0;
-
-  color: var(--texto);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.icone-info {
-  display: inline-grid;
-  place-items: center;
-
-  width: 17px;
-  height: 17px;
-
-  color: var(--destaque);
-  border: 1px solid var(--destaque);
-  border-radius: 50%;
-
-  font-size: 11px;
-  font-style: normal;
-}
-
-.explicacao-episodio p {
-  margin: 0;
-  color: var(--suave);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.explicacao-episodio strong {
-  color: var(--texto);
-}
-
-
-/* ==========================================
-   11. GRÁFICO TEMPORAL
-   ========================================== */
+.faixa { height: 9px; }
+.faixa.azul-claro { background: #4fa3ff55; }
+.faixa.roxa { background: #a78bfa66; }
 
 .grafico-principal {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 260px;
+    position: relative;
+    width: 100%;
+    height: 340px;
+    min-height: 260px;
 }
 
+/* Altura controlada evita ciclos de redimensionamento do canvas. */
 .grafico-principal canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
+    display: block;
+    max-width: 100%;
 }
 
-.texto-grafico {
-  margin: 0;
-  color: var(--suave);
-  font-size: 12px;
-  line-height: 1.4;
+.grafico-principal.carregando canvas { visibility: hidden; }
+
+.grafico-principal.carregando::after {
+    content: "Carregando dados...";
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--suave);
+    font-size: 13px;
 }
 
-
-.resumo-episodio strong {
-  color: var(--texto);
+.pagina .texto-grafico,
+.resumo-episodio,
+.rodape-ajuda {
+    color: var(--suave);
+    font-size: 12px;
+    line-height: 1.5;
 }
 
+.resumo-episodio strong, .rodape-ajuda strong { color: var(--texto); }
 
-/* ==========================================
-   12. TABELA LATERAL
-   ========================================== */
+/* 7. Tabela */
+.filtros-tabela { display: grid; gap: 9px; }
+.grupo-filtro-tabela { flex-wrap: wrap; }
 
-.painel-tabela {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-
-  min-height: 510px;
+.pagina .filtro-tabela {
+    min-height: 31px;
+    padding: 6px 11px;
+    background: var(--superficie);
+    color: var(--suave);
+    border: 1px solid var(--borda);
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
 }
 
-.filtros-tabela {
-  display: grid;
-  gap: 9px;
+.pagina .filtro-tabela.ativo {
+    color: white;
+    background: var(--gradiente);
+    border-color: #5b57ff;
 }
 
-.label-busca {
-  display: grid;
-  gap: 5px;
-
-  color: var(--suave);
-  font-size: 12px;
-}
-
-.grupo-filtro-tabela {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.filtro-tabela {
-  min-height: 31px;
-  padding: 6px 11px;
-
-  background: var(--superficie);
-  color: var(--suave);
-
-  border: 1px solid var(--borda);
-  border-radius: 7px;
-
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.filtro-tabela.ativo {
-  color: white;
-  background: var(--gradiente);
-  border-color: #5b57ff;
-}
-
-.filtro-tabela:hover:not(.ativo) {
-  border-color: var(--destaque);
+.pagina .filtro-tabela:hover:not(:disabled) {
+    border-color: var(--destaque);
 }
 
 .tabela-legenda {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 5px 10px;
-
-  color: var(--suave);
-  font-size: 11px;
+    color: var(--suave);
+    font-size: 11px;
 }
-
-/* Rolagem interna: não aumenta o painel */
 
 .tabela-scroll {
-  flex: 1;
-  min-height: 180px;
-  max-height: 460px;
-
-  overflow-y: auto;
-  overflow-x: auto;
-  overscroll-behavior: contain;
-
-  background: var(--superficie);
-  border: 1px solid var(--borda);
-  border-radius: 8px;
+    flex: 1;
+    min-height: 180px;
+    max-height: 420px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--superficie);
+    border: 1px solid var(--borda);
+    border-radius: 8px;
 }
-
 
 #tabela-dados {
-  width: 100%;
-  border-collapse: collapse;
-
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
-#tabela-dados th,
-#tabela-dados td {
-  padding: 10px 9px;
-
-  text-align: left;
-  white-space: nowrap;
-
-  border-bottom: 1px solid #242e5e;
+#tabela-dados :is(th, td) {
+    padding: 10px 9px;
+    text-align: left;
+    white-space: nowrap;
+    border-bottom: 1px solid #242e5e;
 }
 
 #tabela-dados th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-
-  background: #1a2251;
-  color: var(--texto);
-
-  font-size: 12px;
-  font-weight: 600;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #1a2251;
+    color: var(--texto);
+    font-weight: 600;
 }
 
-#tabela-dados td {
-  color: var(--suave);
-}
-
-#tabela-dados tbody tr {
-  cursor: pointer;
-}
+#tabela-dados td { color: var(--suave); }
+#tabela-dados tbody tr[data-indice] { cursor: pointer; }
 
 #tabela-dados tbody tr:hover,
 #tabela-dados tbody tr.em-foco {
-  background: #182457;
+    background: #182457;
 }
 
-#tabela-dados tbody tr.selecionada {
-  background: #302b69;
-}
+#tabela-dados tbody tr.selecionada { background: #302b69; }
 
 #tabela-dados th .ajuda {
-  width: 16px;
-  height: 16px;
-  min-width: 16px;
-  margin-left: 3px;
-  font-size: 10px;
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    margin-left: 3px;
+    font-size: 10px;
 }
 
-.valor-alto {
-  color: #ff9eaa !important;
-  font-weight: 600;
+#tabela-dados .linha-vazia {
+    text-align: center;
+    white-space: normal;
+    padding: 20px;
 }
-
-.linha-vazia {
-  text-align: center !important;
-  white-space: normal !important;
-  padding: 20px !important;
-}
-
-
-/* ==========================================
-   13. PAGINAÇÃO
-   ========================================== */
 
 .paginacao {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-
-  color: var(--suave);
-  font-size: 12px;
+    align-items: center;
+    color: var(--suave);
+    font-size: 12px;
 }
 
-.botao-pequeno {
-  min-height: 30px;
-  padding: 5px 9px;
-  font-size: 12px;
+.pagina .botao-pequeno {
+    min-height: 30px;
+    padding: 5px 9px;
+    font-size: 12px;
 }
 
-
-/* ==========================================
-   14. DETALHES DA LINHA
-   ========================================== */
-
+/* 8. Detalhamento da janela */
 .detalhes-janela {
-  padding: 11px 12px;
-
-  background: #0e153c;
-
-  border: 1px solid var(--borda);
-  border-radius: 8px;
-
-  flex-shrink: 0;
-}
-
-.detalhes-vazio {
-  color: var(--suave);
-  font-size: 12px;
-  line-height: 1.5;
+    flex-shrink: 0;
+    padding: 11px 12px;
+    background: #0e153c;
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    font-size: 12px;
 }
 
 .detalhes-titulo {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 9px;
+    align-items: center;
+    margin-bottom: 9px;
 }
 
-.detalhes-titulo strong {
-  font-size: 12px;
-}
-
-.detalhes-titulo span {
-  color: var(--suave);
-  font-size: 11px;
+.detalhes-titulo span,
+.detalhes-vazio,
+.detalhe-alerta,
+.detalhe-item span {
+    color: var(--suave);
+    font-size: 11px;
+    line-height: 1.45;
 }
 
 .detalhes-grid {
-  display: grid;
-  grid-template-columns: repeat(
-    3, minmax(0, 1fr)
-  );
-  gap: 7px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
 }
 
 .detalhe-item {
-  min-width: 0;
-  padding: 8px;
-
-  background: var(--superficie);
-  border-radius: 6px;
+    min-width: 0;
+    padding: 8px;
+    background: var(--superficie);
+    border-radius: 6px;
 }
 
-.detalhe-item span {
-  display: block;
-  margin-bottom: 4px;
+.detalhe-item span { display: block; margin-bottom: 4px; }
+.detalhe-item strong { font-size: 13px; overflow-wrap: anywhere; }
+.detalhe-alerta { margin-top: 9px; }
 
-  color: var(--suave);
-  font-size: 11px;
-}
-
-.detalhe-item strong {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.detalhe-alerta {
-  margin-top: 9px;
-  color: var(--suave);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-
-/* ==========================================
-   15. RODAPÉ
-   ========================================== */
-
-.rodape-ajuda {
-  color: var(--suave);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.rodape-ajuda strong {
-  color: var(--texto);
-}
-
-.erro {
-  padding: 10px;
-  color: var(--vermelho);
-}
-
-
-/* ==========================================
-   16. NOTEBOOKS MENORES
-   ========================================== */
-
+/* 9. Responsividade */
 @media (max-width: 1320px) {
-  .investigacao-grid {
-    grid-template-columns:
-      minmax(0, 1.5fr)
-      minmax(340px, 1fr);
-  }
+    .investigacao-grid {
+        grid-template-columns: minmax(0, 1.5fr) minmax(340px, 1fr);
+    }
 
-  .topo-analise {
-    flex-wrap: wrap;
-  }
+    .topo-analise { flex-wrap: wrap; }
 }
-
-
-/* ==========================================
-   17. TABLETS
-   ========================================== */
 
 @media (max-width: 1100px) {
-  .investigacao-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .comparacao {
-    grid-template-columns: repeat(
-      3, minmax(0, 1fr)
-    );
-  }
-
-  .painel-grafico {
-    min-height: 490px;
-  }
-
-  .grafico-principal {
-    min-height: 300px;
-  }
-
-  .painel-tabela {
-    min-height: 490px;
-  }
-
-  .tabela-scroll {
-    max-height: 300px;
-  }
+    .investigacao-grid { grid-template-columns: 1fr; }
+    .comparacao { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tabela-scroll { max-height: 340px; }
+    .pagina { padding: 14px 16px; }
 }
 
+@media (max-width: 800px) {
+    .barra-filtros,
+    .barra-filtros:has(#campo-data:not([hidden])) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 
-/* ==========================================
-   18. CELULARES
-   ========================================== */
-
-@media (max-width: 680px) {
-  .pagina {
-    padding: 12px 10px;
-  }
-
-  h1 {
-    font-size: 26px;
-  }
-
-  h2 {
-    font-size: 16px;
-  }
-
-  .topo {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .aeroporto {
-    min-width: 0;
-  }
-
-  .barra-filtros {
-    grid-template-columns: 1fr;
-  }
-
-  .kpis {
-    grid-template-columns: repeat(
-      2, minmax(0, 1fr)
-    );
-  }
-
-  .kpi {
-    min-height: 116px;
-    padding: 10px;
-  }
-
-  .valor-kpi {
-    font-size: 26px;
-  }
-
-  .comparacao {
-    grid-template-columns: repeat(
-      2, minmax(0, 1fr)
-    );
-  }
-
-  .etiqueta {
-    display: none;
-  }
-
-  .mini {
-    padding: 8px;
-  }
-
-  .mini-topo,
-  .mini-rodape {
-    flex-wrap: wrap;
-  }
-
-  .topo-analise {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .acoes-episodio {
-    flex-wrap: wrap;
-  }
-
-  .campo-episodio {
-    flex: 1 1 160px;
-  }
-
-  .campo-episodio select {
-    width: 100%;
-  }
-
-  .explicacao-episodio {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 5px;
-  }
-
-  .painel-grafico {
-    min-height: 540px;
-  }
-
-  .grafico-principal {
-    min-height: 260px;
-  }
-
-  .painel-tabela {
-    min-height: 540px;
-  }
-
-  .detalhes-grid {
-    grid-template-columns: repeat(
-      2, minmax(0, 1fr)
-    );
-  }
-
-  .rodape-ajuda {
-    font-size: 12px;
-  }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .topo { flex-wrap: wrap; }
+    .aeroporto { min-width: 0; }
 }
 
+@media (max-width: 650px) {
+    .pagina { padding: 12px; }
+    .pagina h1 { font-size: 25px; }
+    .pagina h2 { font-size: 16px; }
+    .topo, .topo-analise { flex-direction: column; align-items: stretch; }
 
-/* ==========================================
-   19. CELULARES ESTREITOS
-   ========================================== */
+    .barra-filtros,
+    .barra-filtros:has(#campo-data:not([hidden])) {
+        grid-template-columns: 1fr;
+    }
+
+    .comparacao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .etiqueta { display: none; }
+    .valor-kpi { font-size: 25px; }
+    .acoes-episodio { flex-wrap: wrap; }
+    .campo-episodio { flex: 1 1 150px; }
+    .campo-episodio select { width: 100%; }
+    .grafico-principal { height: 300px; }
+    .detalhes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (max-width: 420px) {
-  .kpis {
-    grid-template-columns: 1fr;
-  }
-
-  .kpi {
-    min-height: 105px;
-  }
-
-  .comparacao {
-    gap: 6px;
-  }
-
-  .acoes-episodio {
-    width: 100%;
-  }
-
-  .campo-episodio {
-    flex-basis: 100%;
-  }
-
-  .detalhes-grid {
-    grid-template-columns: repeat(
-      2, minmax(0, 1fr)
-    );
-  }
-
-  .paginacao {
-    gap: 5px;
-    font-size: 11px;
-  }
-
-  .botao-pequeno {
-    padding: 5px 7px;
-  }
+    .kpis, .comparacao { grid-template-columns: 1fr; }
+    .campo-episodio { flex-basis: 100%; }
+    .paginacao { font-size: 11px; }
+    .pagina .botao-pequeno { padding: 5px 7px; }
 }
 
+/* 10. Refinamentos visuais */
+
+.pagina .painel-grafico .grafico-principal {
+    flex: 1 1 0;
+    height: 0;
+    min-height: 340px;
+}
+
+.pagina .grafico-principal canvas {
+    position: absolute;
+    inset: 0;
+}
+
+.pagina .tabela-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #4b558f var(--superficie);
+}
+
+.pagina .tabela-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.pagina .tabela-scroll::-webkit-scrollbar-track {
+    background: var(--superficie);
+}
+
+.pagina .tabela-scroll::-webkit-scrollbar-thumb {
+    background: #4b558f;
+    border-radius: 8px;
+}
+
+.pagina .tabela-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--destaque);
+}
+
+@media (max-width: 1100px) {
+    .pagina .painel-grafico .grafico-principal {
+        flex: 0 0 auto;
+        height: 340px;
+        min-height: 0;
+    }
+}
+
+@media (max-width: 650px) {
+    .pagina .painel-grafico .grafico-principal {
+        height: 300px;
+    }
+}
+
+/* 11. Refinamentos da investigação */
+
+.pagina .topo-analise {
+    flex-wrap: wrap;
+    align-items: flex-start;
+}
+
+.pagina .descricao-analise {
+    flex: 1 1 200px;
+}
+
+.pagina .acoes-episodio {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.pagina .campo-episodio {
+    flex: 1 1 260px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.pagina .campo-episodio select {
+    width: 280px;
+    max-width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+
+.pagina #total-registros {
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 650px) {
+    .pagina .acoes-episodio {
+        width: 100%;
+    }
+
+    .pagina .campo-episodio {
+        flex: 1 1 100%;
+    }
+
+    .pagina .campo-episodio select {
+        width: 100%;
+    }
+
+    .pagina .descricao-analise {
+        flex-basis: auto;
+    }
+}

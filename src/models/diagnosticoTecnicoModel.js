@@ -1,4 +1,4 @@
-
+// Consultar servidores, componentes e permissões no MySQL.
 "use strict";
 
 const mysql = require("mysql2/promise");
@@ -87,3 +87,114 @@ module.exports = {
     buscarServidor,
     listarComponentes
 };
+
+
+async function buscarContextoAutorizacao(idUsuario) {
+    if (
+        !Number.isSafeInteger(idUsuario) ||
+        idUsuario <= 0
+    ) {
+        return null;
+    }
+
+    const sqlUsuario = `
+        SELECT
+            u.idUsuario,
+            u.fkAeroporto AS idAeroporto,
+            u.fkCargo AS idCargo,
+            u.statusAtividade AS statusUsuario,
+            a.fkEmpresa AS idEmpresa,
+            a.statusAtividade AS statusAeroporto,
+            c.nome AS nomeCargo,
+            c.statusAtividade AS statusCargo,
+            c.empresa_idEmpresa AS empresaCargo
+        FROM usuario u
+        INNER JOIN aeroporto a
+            ON a.idAeroporto = u.fkAeroporto
+        INNER JOIN cargo c
+            ON c.idCargo = u.fkCargo
+        WHERE u.idUsuario = ?
+    `;
+
+    const [usuarios] = await pool.execute(
+        sqlUsuario,
+        [idUsuario]
+    );
+
+    const usuario = usuarios[0];
+
+    if (!usuario) {
+        return null;
+    }
+
+    const sqlPermissoes = `
+        SELECT DISTINCT p.nome
+        FROM cargopermissao cp
+        INNER JOIN permissao p
+            ON p.idPermissao = cp.fkPermissao
+        WHERE cp.fkCargo = ?
+        ORDER BY p.nome
+    `;
+
+    const sqlServidores = `
+        SELECT DISTINCT s.idServidor
+        FROM visualizacao v
+        INNER JOIN servidor s
+            ON s.idServidor = v.fkServidor
+        WHERE v.fkUsuario = ?
+            AND s.fkAeroporto = ?
+            AND s.statusAtividade = 1
+        ORDER BY s.idServidor
+    `;
+
+    const [
+        [permissoes],
+        [servidores]
+    ] = await Promise.all([
+        pool.execute(
+            sqlPermissoes,
+            [usuario.idCargo]
+        ),
+
+        pool.execute(
+            sqlServidores,
+            [
+                idUsuario,
+                usuario.idAeroporto
+            ]
+        )
+    ]);
+
+    return {
+        idUsuario: Number(usuario.idUsuario),
+        idAeroporto: Number(usuario.idAeroporto),
+        idEmpresa: Number(usuario.idEmpresa),
+        idCargo: Number(usuario.idCargo),
+
+        nomeCargo: usuario.nomeCargo,
+
+        usuarioAtivo:
+            Number(usuario.statusUsuario) === 1,
+
+        aeroportoAtivo:
+            Number(usuario.statusAeroporto) === 1,
+
+        cargoAtivo:
+            Number(usuario.statusCargo) === 1,
+
+        cargoDaEmpresa:
+            Number(usuario.empresaCargo) ===
+            Number(usuario.idEmpresa),
+
+        permissoes: permissoes.map(
+            permissao => permissao.nome
+        ),
+
+        servidoresVinculados: servidores.map(
+            servidor => Number(servidor.idServidor)
+        )
+    };
+}
+
+module.exports.buscarContextoAutorizacao =
+    buscarContextoAutorizacao;

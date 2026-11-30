@@ -1,11 +1,15 @@
-	// Identificar episódios de desvio e calcular as KPIs.
+/**
+ * Episódios e KPIs — identifica desvios contínuos acima do limite operacional.
+ * Considera apenas leituras confirmadas e recorta os indicadores ao período solicitado.
+ * Opera sobre dados recebidos, sem consultas ao banco ou ao S3.
+ */
 "use strict";
 
+// Cada ponto representa um intervalo de 10 s; seis intervalos contínuos formam 60 s.
 const PASSO_MS = 10000;
 const DURACAO_MINIMA_MS = 60000;
 
-// Somente leituras validas e nao imputadas
-// podem confirmar um episodio.
+// Somente valores finitos com qualidade confirmada sustentam um episódio.
 function leituraConfirmada(ponto) {
     return (
         Number.isFinite(ponto.valor) &&
@@ -13,7 +17,7 @@ function leituraConfirmada(ponto) {
     );
 }
 
-// Identifica episodios de desvio continuo.
+// Agrupa leituras consecutivas estritamente acima do limite operacional.
 function identificarEpisodios(
     pontos,
     limite,
@@ -42,12 +46,14 @@ function identificarEpisodios(
 
         const inicio = sequencia[0].timestamp;
 
+        // O último ponto também representa um intervalo completo de coleta.
         const fim =
             sequencia[sequencia.length - 1].timestamp +
             PASSO_MS;
 
         const duracaoMs = fim - inicio;
 
+        // Exclui picos isolados e sequências com menos de 60 s.
         if (duracaoMs >= DURACAO_MINIMA_MS) {
             episodios.push({
                 id: `${recurso}-${inicio}`,
@@ -73,7 +79,7 @@ function identificarEpisodios(
         const anterior =
             sequencia[sequencia.length - 1];
 
-        // Uma lacuna encerra a sequencia.
+        // Um salto no timestamp interrompe a continuidade, sem provar recuperação.
         if (
             anterior &&
             ponto.timestamp - anterior.timestamp !== PASSO_MS
@@ -81,14 +87,13 @@ function identificarEpisodios(
             finalizar("interrompido");
         }
 
-        // Dados ausentes, imputados ou nao verificados
-        // nao confirmam continuidade.
+        // Leituras imputadas ou não verificadas também interrompem a sequência.
         if (!leituraConfirmada(ponto)) {
             finalizar("interrompido");
             continue;
         }
 
-        // Igual ao limite nao constitui ultrapassagem.
+        // Uma leitura confirmada no limite ou abaixo dele encerra o desvio.
         if (ponto.valor <= limite) {
             finalizar("encerrado");
             continue;
@@ -97,7 +102,7 @@ function identificarEpisodios(
         sequencia.push(ponto);
     }
 
-    // O fim dos dados nao comprova normalizacao.
+    // Distingue uma lacuna antes do fim da observação de um desvio na borda final.
     if (sequencia.length) {
         const ultima =
             sequencia[sequencia.length - 1];
@@ -112,8 +117,7 @@ function identificarEpisodios(
     return episodios;
 }
 
-// Considera somente a parte do episodio
-// dentro do periodo solicitado.
+// Recorta duração e pico ao período solicitado, sem perder o contexto do episódio.
 function episodiosNoPeriodo(
     episodios,
     pontos,
@@ -158,7 +162,7 @@ function episodiosNoPeriodo(
         });
 }
 
-// Calcula os quatro indicadores da dashboard.
+// Soma as durações recortadas e calcula quantidade, maior ultrapassagem e maior duração.
 function calcularKpis(episodios, limite) {
     const tempoTotalEmDesvio = episodios.reduce(
         (total, episodio) =>
@@ -207,7 +211,7 @@ function calcularKpis(episodios, limite) {
     };
 }
 
-// Analisa um recurso dentro do periodo selecionado.
+// Calcula cobertura e indicadores, distinguindo ausência de evidência de ausência de episódios.
 function analisarRecurso({
     pontos,
     recurso,
@@ -235,6 +239,7 @@ function analisarRecurso({
         leituraConfirmada
     );
 
+    // Cobertura é a fração do tempo com leituras confirmadas, inclusive fora de desvio.
     const segundosConfirmados = confirmadas.reduce(
         (total, ponto) => {
             const inicioLeitura = Math.max(
@@ -272,6 +277,7 @@ function analisarRecurso({
         status = "ok";
     }
 
+    // Sem limite ou evidência suficiente, os indicadores ficam indisponíveis (null).
     if (
         status === "sem_limite" ||
         status === "sem_dados" ||

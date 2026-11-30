@@ -1,4 +1,4 @@
-﻿	// Validar autenticação e permissões.
+﻿// Testa sessão, permissões e vínculos de acesso com consultas ao model simuladas.
 "use strict";
 
 const { test } = require("node:test");

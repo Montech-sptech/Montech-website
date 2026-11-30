@@ -1,4 +1,7 @@
-	// Centralizar o acesso aos arquivos JSON da camada Gold no S3.
+/**
+ * Acesso à Gold no Amazon S3 — valida identificadores e lê os arquivos JSON
+ * de séries diárias e agregações de diagnóstico. Usa as credenciais do ambiente.
+ */
 "use strict";
 
 const {
@@ -20,6 +23,7 @@ function obterBucket() {
     return bucket;
 }
 
+// Restringe os identificadores aceitos na composição dos caminhos do S3.
 function validarIdentificadores(idEmpresa, idAeroporto, token) {
     const empresa = Number(idEmpresa);
     const aeroporto = Number(idAeroporto);
@@ -78,6 +82,7 @@ async function lerJsonS3(chave) {
         return JSON.parse(conteudo);
 
     } catch (erro) {
+        // Ausência do objeto é tratada como falta de dados, não como erro de acesso.
         if (
             erro.name === "NoSuchKey" ||
             erro.Code === "NoSuchKey"
@@ -89,7 +94,7 @@ async function lerJsonS3(chave) {
     }
 }
 
-// Recupera as séries temporais de um determinado dia.
+// Lê a série diária de um servidor na partição empresa/aeroporto/token.
 async function lerSerieDiaria({
     idEmpresa,
     idAeroporto,
@@ -114,7 +119,7 @@ async function lerSerieDiaria({
     return lerJsonS3(chave);
 }
 
-// Recupera as agregações do diagnóstico.
+// Lê o JSON de agregações disponível na Gold; o diagnóstico atual usa as séries diárias.
 async function lerDiagnosticoGold({
     idEmpresa,
     idAeroporto,

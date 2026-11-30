@@ -1,4 +1,7 @@
-// Comunicação com a API, filtros, gráficos, KPIs e interações.
+/**
+ * Diagnóstico Técnico — controla filtros, consultas à API e a interface de investigação.
+ * Exibe KPIs e agregações calculadas no backend; o zoom usa as leituras já recebidas.
+ */
 "use strict";
 
 (() => {
@@ -35,6 +38,7 @@
         roxo: "#a78bfa"
     };
 
+    // Centraliza os filtros e o estado visual; a resposta da API é a fonte dos dados.
     const estado = {
         servidor: "",
         recurso: "cpu",
@@ -193,6 +197,7 @@
             periodo
         });
 
+        // Uma data específica usa o dia civil de Brasília, limitado ao horário atual.
         if (estado.periodo === "data") {
             const inicio = Date.parse(`${estado.data}T00:00:00-03:00`);
             const agora = Math.floor(Date.now() / PASSO) * PASSO;
@@ -415,6 +420,7 @@
                     : consultarAPI(`${base}/configuracao`, controle.signal)
             ]);
 
+            // Ignora respostas antigas caso os filtros tenham mudado durante a consulta.
             if (requisicaoAtual !== controle) return;
 
             validarResposta(resultado, servidor, recurso);
@@ -736,6 +742,7 @@
         `;
     }
 
+    // Usa as agregações da API na visão geral e as leituras de 10 s no zoom.
     function prepararJanelas() {
         const r = estado.resposta;
         const c = config();
@@ -750,6 +757,7 @@
         estado.resolucao = ampliar ? PASSO : i.resolucaoMs;
 
         if (ampliar) {
+            // Preserva lacunas no zoom; o contexto visível é limitado ao período solicitado.
             const mapa = new Map(r.leituras.map(p => [p.timestamp, p]));
 
             estado.bins = [];
@@ -770,6 +778,7 @@
             }
         } else {
             const passo = estado.resolucao;
+            // Contagem de leituras acima do limite não equivale à confirmação de um episódio.
             const contagem = new Map();
 
             if (finito(c.limite)) {
@@ -798,6 +807,7 @@
     const bruto = () => estado.resolucao === PASSO;
     const xBin = b => bruto() ? b.inicio : (b.inicio + b.fim) / 2;
 
+    // Desenha os intervalos dos episódios e a seleção da tabela sobre o gráfico.
     const pluginMarcacoes = {
         id: "marcacoesMontech",
 
@@ -847,6 +857,7 @@
         }
     };
 
+    // Localiza a janela correspondente à posição horizontal do cursor.
     function localizarJanela(evento, chart) {
         const a = chart.chartArea;
 
@@ -905,11 +916,13 @@
                 }
                 : 2,
             pointHoverRadius: 4,
+            // Não liga pontos separados por ausência de dados.
             spanGaps: false,
             tension: 0,
             ...extra
         });
 
+        // A faixa P10–P90 representa a dispersão; no zoom, há uma única série de leituras.
         const datasets = bruto()
             ? [serie("Leitura", "mediana", CORES.azul)]
             : [
@@ -967,6 +980,7 @@
             2 * DIA
         ];
 
+        // Escolhe uma escala legível, com cerca de sete divisões independentemente do período.
         const passoEixo = intervalos.find(
             passo => passo >= amplitude / 7
         ) || 2 * DIA;
@@ -1166,7 +1180,7 @@
         const busca = estado.busca.trim().toLowerCase();
         const filtro = estado.filtroTabela;
 
-        // Reutiliza os índices ao mudar apenas a página da tabela.
+        // Reutiliza o filtro calculado ao paginar; evita percorrer todas as janelas novamente.
         if (indicesCache?.bins === estado.bins &&
             indicesCache.busca === busca &&
             indicesCache.filtro === filtro) {

@@ -1,4 +1,4 @@
-﻿	// Validar episódios e cálculos das KPIs.
+﻿// Testa duração mínima, continuidade, recortes temporais e as quatro KPIs com leituras simuladas.
 "use strict";
 
 const { test } = require("node:test");
@@ -239,7 +239,7 @@ test("Considera somente a parte do episodio dentro do periodo", () => {
     assert.equal(episodio.inicioPeriodo, INICIO);
     assert.equal(episodio.fimPeriodo, INICIO + 30000);
 
-    // Picos fora do periodo nao entram nos KPIs.
+    // Picos fora do período não entram nas KPIs.
     assert.equal(episodio.pico, 99);
     assert.equal(episodio.picoPeriodo, 82);
 

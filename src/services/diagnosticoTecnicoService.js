@@ -1,4 +1,8 @@
-// Orquestrar o diagnóstico, recuperar séries temporais e calcular agregações.
+/**
+ * Processamento do Diagnóstico Técnico — recupera séries Gold, agrega os seis recursos
+ * e organiza os limites operacionais. Delega à Silver a validação da qualidade das leituras
+ * e ao episodiosService a identificação dos episódios e o cálculo das KPIs.
+ */
 "use strict";
 
 const {
@@ -39,7 +43,7 @@ const PERIODOS = {
     }
 };
 
-// Retorna as configuracoes do periodo selecionado.
+// Cada período define a duração máxima da consulta e a resolução das agregações.
 function obterPeriodo(periodo) {
     if (!Object.hasOwn(PERIODOS, periodo)) {
         throw new Error("Periodo invalido.");
@@ -48,7 +52,7 @@ function obterPeriodo(periodo) {
     return { ...PERIODOS[periodo] };
 }
 
-// Converte um timestamp para a data local do datalake.
+// Usa a data de São Paulo para localizar os arquivos diários da Gold.
 function obterDataLocal(timestamp) {
     const partes = new Intl.DateTimeFormat("pt-BR", {
         timeZone: "America/Sao_Paulo",
@@ -67,7 +71,7 @@ function obterDataLocal(timestamp) {
     return `${valores.year}-${valores.month}-${valores.day}`;
 }
 
-// Identifica todos os arquivos diarios necessarios.
+// Enumera as datas que intersectam [início, fim), sem incluir o instante final.
 function obterDatasDoPeriodo(inicio, fim) {
     validarIntervalo(inicio, fim);
 
@@ -108,7 +112,7 @@ function validarIntervalo(inicio, fim) {
     }
 }
 
-// Transforma os arrays da Gold em pontos temporais.
+// Reconstrói timestamps a partir do início e do passo de 10 s de cada série Gold.
 function normalizarSeries(arquivos, inicio, fim) {
     validarIntervalo(inicio, fim);
 
@@ -157,13 +161,14 @@ function normalizarSeries(arquivos, inicio, fim) {
 
                 const valor = valores[i];
 
-                // Null nao representa uma leitura zero.
+                // Null representa uma lacuna; zero é uma leitura válida.
                 if (!Number.isFinite(valor)) {
                     continue;
                 }
 
                 const mapa = mapas[recurso];
 
+                // Duplicatas idênticas são consolidadas; valores conflitantes invalidam a série.
                 if (
                     mapa.has(timestamp) &&
                     mapa.get(timestamp).valor !== valor
@@ -192,7 +197,7 @@ function normalizarSeries(arquivos, inicio, fim) {
     );
 }
 
-// Busca as series diarias de um intervalo.
+// Busca os arquivos diários e compartilha as Promises pelo cache da requisição.
 
 async function carregarSeries({
     idEmpresa,
@@ -261,7 +266,7 @@ async function carregarSeries({
 }
 
 
-// Calcula percentis por interpolacao linear.
+// Interpola entre os valores ordenados na posição (n - 1) × percentil.
 function calcularPercentil(valores, percentil) {
     if (
         valores.length === 0 ||
@@ -297,7 +302,7 @@ function calcularPercentil(valores, percentil) {
     );
 }
 
-// Calcula estatisticas de um conjunto de leituras.
+// Janelas sem leituras válidas mantêm as estatísticas nulas, não iguais a zero.
 function calcularEstatisticas(valores) {
     const validos = valores.filter(Number.isFinite);
 
@@ -320,7 +325,7 @@ function calcularEstatisticas(valores) {
     };
 }
 
-// Agrega os pontos de um recurso por janela temporal.
+// Alinha as janelas ao timestamp e preserva as parciais e vazias.
 function agregarSerie(
     pontos,
     resolucaoMs,
@@ -376,7 +381,7 @@ function agregarSerie(
     );
 }
 
-// Agrega todos os seis recursos na mesma escala temporal.
+// Mantém os seis recursos na mesma escala para permitir comparação.
 function agregarRecursos(dados, periodo) {
     const configuracao = obterPeriodo(periodo);
 
@@ -416,8 +421,7 @@ const {
     analisarRecurso
 } = require("./episodiosService");
 
-// Mapeamento entre os recursos da dashboard
-// e os componentes cadastrados no MySQL.
+// Relaciona os recursos aos códigos do MySQL. Sem código, não há limite mapeado.
 const CONFIGURACAO_RECURSOS = {
     cpu: {
         nome: "CPU",
@@ -451,8 +455,7 @@ const CONFIGURACAO_RECURSOS = {
     }
 };
 
-// Converte valores DECIMAL do MySQL em numeros.
-// Preserva limites ausentes como null.
+// Converte limites DECIMAL do MySQL sem transformar um limite ausente em zero.
 function converterLimite(valor) {
     if (
         valor === null ||
@@ -471,7 +474,7 @@ function converterLimite(valor) {
         : null;
 }
 
-// Organiza os limites operacionais por recurso.
+// Usa o limite de atenção para os episódios; o crítico permanece na configuração.
 function configurarRecursos(componentes) {
     return Object.fromEntries(
         Object.entries(CONFIGURACAO_RECURSOS).map(
@@ -507,9 +510,7 @@ function configurarRecursos(componentes) {
     );
 }
 
-// Consolida os dados do diagnostico.
-// O servidor deve ser obtido e autorizado
-// pelo controller antes desta chamada.
+// Orquestra o diagnóstico de um servidor previamente autorizado pelo controller.
 
 async function obterDiagnostico({
     servidor,
@@ -521,7 +522,7 @@ async function obterDiagnostico({
 }) {
     const inicioProcessamento = performance.now();
 
-    // Mede o tempo de execução de cada etapa.
+    // Registra a latência de cada etapa para localizar gargalos.
     async function medir(etapa, executar) {
         const inicioEtapa = performance.now();
 
@@ -535,7 +536,7 @@ async function obterDiagnostico({
         }
     }
 
-    // 1. Validação dos filtros.
+    // 1. Valida os filtros e exige início e fim alinhados ao passo de 10 s.
     if (!RECURSOS.includes(recurso)) {
         throw new Error("Recurso invalido.");
     }
@@ -561,7 +562,7 @@ async function obterDiagnostico({
         ` | Recurso: ${recurso} | Periodo: ${periodo}`
     );
 
-    // 2. Configuração dos recursos e cache da Gold.
+    // 2. Configura os recursos e cria um cache restrito a esta requisição.
     const configuracoes = configurarRecursos(componentes);
 
     const parametros = {
@@ -572,7 +573,7 @@ async function obterDiagnostico({
     };
 
 
-    // 3. Configuracao do contexto temporal.
+    // 3. Consulta até 60 s extras em cada borda para avaliar a continuidade dos episódios.
     const configuracao = configuracoes[recurso];
     const possuiLimite = Number.isFinite(configuracao.limite);
 
@@ -584,8 +585,7 @@ async function obterDiagnostico({
         ? Math.min(fim + 60000, agora)
         : fim;
 
-    // 4. Recuperacao paralela da Gold e do contexto.
-    // Todas as consultas compartilham o cache da requisicao.
+    // 4. Busca o período e o contexto em paralelo; o cache evita repetir downloads diários.
     const consultas = [
         {
             inicio,
@@ -619,14 +619,14 @@ async function obterDiagnostico({
             )
         );
 
-    // 5. Agregacoes dos seis recursos.
+    // 5. Agrega apenas o período solicitado, sem incluir o contexto dos episódios.
     const agregacoes = await medir("Agregacoes", () =>
         agregarRecursos(dados, periodo)
     );
 
     let pontos = dados.recursos[recurso];
 
-    // 6. Validacao da qualidade pela Silver.
+    // 6. Verifica a Silver apenas para o recurso selecionado quando há limite operacional.
     if (possuiLimite) {
         const pontosComContexto = [
             ...(contextoAnterior?.recursos[recurso] || []),
@@ -651,7 +651,7 @@ async function obterDiagnostico({
         }
     }
 
-    // 7. Identificação de episódios e cálculo dos KPIs.
+    // 7. Identifica episódios com o contexto, mas calcula as KPIs no período solicitado.
     const analise = await medir("Episodios e KPIs", () =>
         analisarRecurso({
             pontos,
@@ -671,7 +671,7 @@ async function obterDiagnostico({
             episodio.status === "fim_da_observacao";
     }
 
-    // 8. Construção da resposta.
+    // 8. Retorna dados do período e a identificação pública do servidor, sem o token.
     const resultado = {
         servidor: {
             idServidor: servidor.idServidor,
@@ -707,7 +707,7 @@ async function obterDiagnostico({
         datasAusentes: dados.datasAusentes
     };
 
-    // 9. Relatório de desempenho.
+    // 9. Registra volume consultado e tempo total para diagnóstico de desempenho.
     console.log(
         "[Diagnostico] Arquivos Gold consultados:",
         parametros.cacheSeries.size

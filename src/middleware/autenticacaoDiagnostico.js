@@ -1,4 +1,7 @@
-	// Validar sessão, permissões e vínculos de acesso.
+/**
+ * Autorização do Diagnóstico Técnico — valida a sessão e consulta as permissões no MySQL.
+ * Entrega ao controller a empresa, o aeroporto e os servidores autorizados para o usuário.
+ */
 "use strict";
 
 const diagnosticoModel = require(
@@ -13,7 +16,7 @@ async function verificarSessao(req, res, next) {
 
     const usuarioId = req.session?.usuarioId;
 
-    // Verifica a identidade armazenada na sessao.
+    // A identidade vem da sessão criada no login.
     if (
         !Number.isSafeInteger(usuarioId) ||
         usuarioId <= 0
@@ -28,7 +31,7 @@ async function verificarSessao(req, res, next) {
             await diagnosticoModel
                 .buscarContextoAutorizacao(usuarioId);
 
-        // Verifica se o contexto continua autorizado.
+        // Revalida o contexto no banco a cada requisição, inclusive após alterações de acesso.
         if (
             !contexto ||
             !contexto.usuarioAtivo ||
@@ -41,7 +44,7 @@ async function verificarSessao(req, res, next) {
             });
         }
 
-        // Verifica a permissao real cadastrada no MySQL.
+        // Exige a permissão cadastrada para o cargo, não apenas uma sessão válida.
         if (
             !Array.isArray(contexto.permissoes) ||
             !contexto.permissoes.includes(
@@ -65,8 +68,7 @@ async function verificarSessao(req, res, next) {
             });
         }
 
-        // Informacoes recuperadas exclusivamente
-        // da sessao e do banco de dados.
+        // O controller recebe apenas o contexto de autorização validado no backend.
         req.usuarioId = usuarioId;
         req.idAeroporto = contexto.idAeroporto;
         req.idEmpresa = contexto.idEmpresa;

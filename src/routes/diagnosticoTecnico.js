@@ -1,3 +1,7 @@
+/**
+ * Rotas do Diagnóstico Técnico — expõe listagem, configuração e diagnóstico dos servidores.
+ * Todas as rotas passam pelo middleware de autorização antes de chegar ao controller.
+ */
 
 "use strict";
 
@@ -13,7 +17,7 @@ const { verificarSessao } = require(
 const router = express.Router();
 router.use(verificarSessao);
 
-// Listagem dos servidores de um aeroporto.
+// Lista os servidores vinculados ao usuário.
 router.get(
   "/servidores",
   controller.listarServidores
@@ -25,7 +29,7 @@ router.get(
   controller.obterConfiguracao
 );
 
-// Futuro diagnóstico calculado a partir da Silver.
+// Diagnóstico das séries Gold com validação de qualidade pela Silver.
 router.get(
   "/servidores/:idServidor/diagnostico",
   controller.obterDiagnostico

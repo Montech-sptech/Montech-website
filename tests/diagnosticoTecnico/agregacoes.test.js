@@ -1,4 +1,4 @@
-﻿	// Validar percentis e agrupamentos temporais.
+﻿// Testa percentis, janelas temporais e normalização Gold com dados de resultado conhecido.
 "use strict";
 
 const { test } = require("node:test");
@@ -65,7 +65,7 @@ test("Calcula percentis por interpolacao linear", () => {
     assert.equal(calcularPercentil(valores, 0), 10);
     assert.equal(calcularPercentil(valores, 1), 50);
 
-    // O calculo nao deve modificar a lista original.
+    // O cálculo não deve modificar a lista original.
     assert.deepEqual(valores, [50, 10, 40, 20, 30]);
 });
 

@@ -1,4 +1,4 @@
-﻿	// Validar leitura da Silver e classificação de qualidade.
+﻿// Testa caminhos Silver, interpretação CSV e qualidade das leituras sem consultar o S3 real.
 "use strict";
 
 const { test } = require("node:test");
@@ -165,7 +165,7 @@ test("Nao confirma recursos sem mapeamento de qualidade", () => {
     }
 });
 
-// Simula o S3 sem realizar requisicoes externas.
+// Simula os arquivos Silver e restaura o ambiente após o teste.
 function simularSilver(t, registros) {
     const bucketOriginal = process.env.AWS_S3_BUCKET;
 

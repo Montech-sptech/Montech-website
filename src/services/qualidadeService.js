@@ -1,4 +1,8 @@
-	// Verificar a confiabilidade das leituras utilizando a camada Silver.
+/**
+ * Qualidade das leituras — consulta a Silver para verificar os valores da Gold
+ * e suas flags de imputação. Apenas CPU, RAM e disco possuem mapeamento de qualidade.
+ * A classificação resultante é usada pelo serviço de episódios.
+ */
 "use strict";
 
 const {
@@ -27,8 +31,7 @@ const formatador = new Intl.DateTimeFormat("en-GB", {
     hourCycle: "h23"
 });
 
-// Reconstrui o caminho da Silver a partir
-// do timestamp de uma leitura da Gold.
+// Converte o timestamp Gold em data e horário locais usados nos caminhos Silver.
 function obterReferencia(timestamp) {
     const partes = Object.fromEntries(
         formatador.formatToParts(
@@ -89,9 +92,7 @@ function construirChave({
     );
 }
 
-// Leitura do formato CSV observado na Silver:
-// campos separados por ponto e virgula.
-// Aceita campos entre aspas e aspas escapadas.
+// Interpreta CSV separado por ponto e vírgula, inclusive campos com aspas escapadas.
 function separarLinha(linha) {
     const campos = [];
 
@@ -188,6 +189,7 @@ async function lerCsv(chave) {
             .transformToString("utf-8");
 
     } catch (erro) {
+        // Arquivo ausente mantém qualidade desconhecida; demais falhas são propagadas.
         if (
             erro.name === "NoSuchKey" ||
             erro.Code === "NoSuchKey"
@@ -199,8 +201,8 @@ async function lerCsv(chave) {
     }
 }
 
-// Confirma a qualidade somente quando a leitura
-// da Silver corresponde ao valor e timestamp da Gold.
+// Compara o valor da Gold com a linha Silver localizada pelo timestamp.
+// A flag de imputação define se uma leitura correspondente é confirmada ou imputada.
 function classificarQualidade(
     ponto,
     recurso,
@@ -223,6 +225,8 @@ function classificarQualidade(
     }
 
     const valorSilver = Number(bruto);
+
+    // A tolerância evita rejeitar diferenças numéricas residuais de representação.
 
     if (
         !Number.isFinite(valorSilver) ||
@@ -247,7 +251,7 @@ function classificarQualidade(
     return "desconhecida";
 }
 
-// Limita o numero de requisicoes simultaneas.
+// Limita a concorrência para não disparar todas as consultas Silver de uma vez.
 async function executarEmLotes(
     itens,
     tamanho,
@@ -273,7 +277,7 @@ async function validarQualidade({
 }) {
     const grupos = new Map();
 
-    // Preserva os dados originais.
+    // Copia as leituras e começa com qualidade desconhecida até encontrar evidência.
     const recursos = Object.fromEntries(
         Object.entries(dados.recursos).map(
             ([recurso, pontos]) => [
@@ -286,6 +290,7 @@ async function validarQualidade({
         )
     );
 
+    // Agrupa por arquivo de minuto para compartilhar a mesma consulta entre leituras.
     for (const recurso of Object.keys(COLUNAS)) {
         for (const ponto of recursos[recurso] || []) {
             const chave = construirChave({
@@ -306,6 +311,7 @@ async function validarQualidade({
         }
     }
 
+    // Cada lote consulta até oito arquivos simultaneamente.
     await executarEmLotes(
         [...grupos.entries()],
         8,
@@ -331,8 +337,7 @@ async function validarQualidade({
                     linha.TimeStamp || ""
                 ).trim();
 
-                // Timestamps duplicados nao devem
-                // confirmar a qualidade da leitura.
+                // Duplicatas tornam a correspondência ambígua; nenhuma delas confirma a leitura.
                 if (indice.has(timestamp)) {
                     indice.set(timestamp, null);
                 } else {

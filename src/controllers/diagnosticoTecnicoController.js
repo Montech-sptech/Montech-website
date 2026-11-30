@@ -1,4 +1,7 @@
-// Receber requisições, validar parâmetros e coordenar os serviços.
+/**
+ * API de Diagnóstico Técnico — valida parâmetros e autoriza o acesso a cada servidor.
+ * Consulta configurações no model, delega os cálculos ao service e retorna dados à interface.
+ */
 "use strict";
 
 const diagnosticoModel = require(
@@ -36,8 +39,7 @@ function validarId(valor) {
         : null;
 }
 
-// O aeroporto autorizado deve ser definido
-// pelo middleware, nunca pelo navegador.
+// O aeroporto autorizado vem do middleware, nunca de parâmetros do navegador.
 function obterAeroportoAutorizado(req) {
     return validarId(req.idAeroporto);
 }
@@ -59,15 +61,14 @@ function acessoNegado(res) {
     });
 }
 
-// Busca o servidor e verifica se pertence
-// ao aeroporto autorizado.
+// Exige vínculo com o servidor e confirma seu pertencimento ao aeroporto e à empresa.
 
 async function buscarServidorAutorizado(
     idServidor,
     idAeroporto,
     req
 ) {
-    // Verifica o vinculo antes de consultar o servidor.
+    // Rejeita servidores sem vínculo antes de consultar o model.
     if (
         !(req.servidoresAutorizados instanceof Set) ||
         !req.servidoresAutorizados.has(idServidor)
@@ -99,8 +100,7 @@ async function listarServidores(req, res) {
         return acessoNegado(res);
     }
 
-    // Preserva a compatibilidade com o filtro existente,
-    // mas nao permite consultar outro aeroporto.
+    // Aceita o filtro legado apenas se coincidir com o aeroporto autorizado.
     if (req.query.idAeroporto !== undefined) {
         const solicitado = validarId(
             req.query.idAeroporto
@@ -121,6 +121,7 @@ async function listarServidores(req, res) {
         const servidoresDoAeroporto = await diagnosticoModel
             .listarServidores(idAeroporto);
 
+        // Pertencer ao aeroporto não basta: o usuário também precisa de vínculo individual.
         const servidores = servidoresDoAeroporto.filter(
             servidor =>
                 req.servidoresAutorizados instanceof Set &&
@@ -180,6 +181,7 @@ async function obterConfiguracao(req, res) {
 
         res.set("Cache-Control", "no-store");
 
+        // Seleciona explicitamente os campos públicos; o token do S3 não é retornado.
         return res.status(200).json({
             servidor: {
                 idServidor: servidor.idServidor,
@@ -230,7 +232,7 @@ async function obterConfiguracao(req, res) {
     }
 }
 
-// Valida os filtros enviados pelo frontend.
+// Valida recurso e período, restringe a duração e impede consultas futuras.
 
 function validarFiltros(query) {
     const recurso = query.recurso ?? "cpu";
@@ -249,6 +251,7 @@ function validarFiltros(query) {
 
     const configuracao = obterPeriodo(periodo);
 
+    // Usa o último limite temporal alinhado a 10 s como referência.
     const agora =
         Math.floor(Date.now() / PASSO_MS) * PASSO_MS;
 

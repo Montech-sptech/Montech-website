@@ -1,4 +1,4 @@
-﻿// Validar o controle de acesso aos servidores.
+﻿// Testa respostas da API e isolamento entre servidores, aeroportos e empresas, com dependências simuladas.
 "use strict";
 
 const { test } = require("node:test");
@@ -16,7 +16,7 @@ const controller = require(
     "../../src/controllers/diagnosticoTecnicoController"
 );
 
-// Dados ficticios utilizados exclusivamente nos testes.
+// Dados fictícios usados para testar vínculos e isolamento entre aeroportos e empresas.
 const servidores = [
     {
         idServidor: 1,

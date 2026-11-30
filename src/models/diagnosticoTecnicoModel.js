@@ -1,10 +1,12 @@
-// Consultar servidores, componentes e permissões no MySQL.
+/**
+ * Acesso ao MySQL para o Diagnóstico Técnico: servidores, componentes, limites e permissões.
+ * Fornece os dados relacionais; a autorização e os cálculos são tratados nas demais camadas.
+ */
 "use strict";
 
 const mysql = require("mysql2/promise");
 
-// Pool independente para consultas parametrizadas.
-// Futuramente pode ser centralizado em database/config.js.
+// Pool dedicado a consultas parametrizadas, com até cinco conexões simultâneas.
 const pool = mysql.createPool({
     host: process.env.DB_HOST,
     user: process.env.DB_USER,
@@ -34,8 +36,7 @@ async function listarServidores(idAeroporto) {
     return linhas;
 }
 
-// Busca a identificação do servidor.
-// O token será usado internamente na futura consulta ao S3.
+// Recupera a identificação e o token usado internamente para localizar dados no S3.
 
 async function buscarServidor(idServidor) {
   const sql = `
@@ -89,6 +90,7 @@ module.exports = {
 };
 
 
+// Recupera situação do usuário, cargo e empresa, permissões e vínculos ativos de visualização.
 async function buscarContextoAutorizacao(idUsuario) {
     if (
         !Number.isSafeInteger(idUsuario) ||
@@ -136,6 +138,7 @@ async function buscarContextoAutorizacao(idUsuario) {
         ORDER BY p.nome
     `;
 
+    // Um vínculo só é válido para servidores ativos do aeroporto do usuário.
     const sqlServidores = `
         SELECT DISTINCT s.idServidor
         FROM visualizacao v

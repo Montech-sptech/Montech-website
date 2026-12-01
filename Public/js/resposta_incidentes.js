@@ -239,7 +239,8 @@ function formatarIntervalo(semanaMaisAntiga, semanaMaisRecente) {
   );
 }
 // Variação sempre em % relativo (ou duração, no tempo mediano). Em todos os indicadores, aumentar é pior.
-function montarVariacao(atual, anterior, tipo) {
+// classeForcada é opcional; sem ela, a cor acompanha a mudança frente ao período anterior.
+function montarVariacao(atual, anterior, tipo, classeForcada) {
   if (
     atual === null ||
     anterior === null ||
@@ -252,6 +253,7 @@ function montarVariacao(atual, anterior, tipo) {
   }
   var diferenca = atual - anterior;
   var classe = diferenca > 0 ? "pior" : diferenca < 0 ? "melhor" : "neutro";
+  if (classeForcada) classe = classeForcada;
   var seta = diferenca > 0 ? "▲" : diferenca < 0 ? "▼" : "●";
   var valor =
     tipo === "percentual"
@@ -809,6 +811,145 @@ function desenharGraficoDeTurnos(semanas, severidade) {
   });
 }
 
+var MINIMO_INCIDENTES_NA_BASE = 5;
+var TEXTO_SELO_KPI = {
+  dentro: "Dentro do esperado",
+  pior: "Pior que o esperado",
+  melhor: "Melhor que o esperado",
+  semBase: "Sem base",
+};
+function classeDoEstado(estado) {
+  return estado === "pior" ? "pior" : estado === "melhor" ? "melhor" : "neutro";
+}
+function desvioPadrao(lista) {
+  if (lista.length < 2) return 0;
+  var mediaDaLista = media(lista);
+  var soma = lista.reduce(function (acumulado, valor) {
+    return acumulado + Math.pow(valor - mediaDaLista, 2);
+  }, 0);
+  return Math.sqrt(soma / (lista.length - 1));
+}
+function faixaSemBase() {
+  return { estado: "semBase", minimo: null, maximo: null };
+}
+function montarFaixa(valor, minimo, maximo) {
+  if (valor === null || valor === undefined) return faixaSemBase();
+  var estado = valor > maximo ? "pior" : valor < minimo ? "melhor" : "dentro";
+  return { estado: estado, minimo: minimo, maximo: maximo };
+}
+// Bootstrap com semente fixa mantém a faixa da mediana estável entre renderizações.
+function limitesDaMediana(duracoesDoHistorico, quantidadeAtual) {
+  if (!quantidadeAtual || !duracoesDoHistorico.length) return null;
+  var sortear = criarGerador(20261201);
+  var simuladas = [];
+  for (var repeticao = 0; repeticao < 1000; repeticao++) {
+    var amostra = [];
+    for (var item = 0; item < quantidadeAtual; item++) {
+      amostra.push(
+        duracoesDoHistorico[
+          Math.floor(sortear() * duracoesDoHistorico.length)
+        ],
+      );
+    }
+    simuladas.push(mediana(amostra));
+  }
+  return {
+    minimo: percentil(simuladas, 0.025),
+    maximo: percentil(simuladas, 0.975),
+  };
+}
+function calcularFaixasEsperadas(semanas, severidade, atual, taxaAtual) {
+  var porSemana = [];
+  for (
+    var semana = semanas;
+    semana < semanas + SEMANAS_DE_HISTORICO;
+    semana++
+  ) {
+    porSemana.push(selecionarIncidentes(semana, 1, severidade));
+  }
+  var historico = [].concat.apply([], porSemana);
+  if (historico.length < MINIMO_INCIDENTES_NA_BASE) {
+    return {
+      total: faixaSemBase(),
+      tempoMediano: faixaSemBase(),
+      horasCriticas: faixaSemBase(),
+      reincidencia: faixaSemBase(),
+    };
+  }
+
+  // Contagens seguem aproximação de Poisson; horas usam a dispersão semanal observada.
+  var esperadoTotal =
+    semanas *
+    media(
+      porSemana.map(function (lista) {
+        return lista.length;
+      }),
+    );
+  var margemTotal = 2 * Math.sqrt(esperadoTotal);
+  var total = montarFaixa(
+    atual.total,
+    Math.max(0, Math.ceil(esperadoTotal - margemTotal)),
+    Math.floor(esperadoTotal + margemTotal),
+  );
+
+  var minutosPorSemana = porSemana.map(function (lista) {
+    return duracoesDe(
+      lista.filter(function (incidente) {
+        return incidente.severidade === "critico";
+      }),
+    ).reduce(function (soma, valor) {
+      return soma + valor;
+    }, 0);
+  });
+  var esperadoMinutos = semanas * media(minutosPorSemana);
+  var margemMinutos = 2 * desvioPadrao(minutosPorSemana) * Math.sqrt(semanas);
+  var horasCriticas = montarFaixa(
+    Math.round(atual.minutosCriticos / 60),
+    Math.max(0, Math.round((esperadoMinutos - margemMinutos) / 60)),
+    Math.round((esperadoMinutos + margemMinutos) / 60),
+  );
+
+  var reincidencia = faixaSemBase();
+  if (taxaAtual !== null) {
+    // Erro binomial considera o total atual de incidentes como tamanho da amostra.
+    var proporcao =
+      historico.filter(function (incidente) {
+        return incidente.reincidente;
+      }).length / historico.length;
+    var erro = 2 * Math.sqrt((proporcao * (1 - proporcao)) / atual.total);
+    reincidencia = montarFaixa(
+      Math.round(taxaAtual),
+      Math.max(0, Math.round((proporcao - erro) * 100)),
+      Math.min(100, Math.round((proporcao + erro) * 100)),
+    );
+  }
+
+  var limites = limitesDaMediana(duracoesDe(historico), atual.total);
+  var tempoMediano = limites
+    ? montarFaixa(atual.mediana, limites.minimo, limites.maximo)
+    : faixaSemBase();
+  return {
+    total: total,
+    tempoMediano: tempoMediano,
+    horasCriticas: horasCriticas,
+    reincidencia: reincidencia,
+  };
+}
+function textoDaFaixa(faixa, formatar) {
+  if (faixa.estado === "semBase") {
+    return "Histórico insuficiente para calcular a faixa esperada.";
+  }
+  return (
+    "Faixa esperada: " +
+    formatar(faixa.minimo) +
+    " a " +
+    formatar(faixa.maximo) +
+    ". Calculada nas " +
+    SEMANAS_DE_HISTORICO +
+    " semanas anteriores ao período escolhido. Fora dela, a mudança é maior que a oscilação normal do dia a dia."
+  );
+}
+
 // ===== KPIs e tela =====
 function calcularIndicadores(lista) {
   var criticos = lista.filter(function (i) {
@@ -977,17 +1118,32 @@ function renderizarKpis(semanas, severidade) {
   var taxaAnterior = anterior.total
     ? (anterior.reincidentes / anterior.total) * 100
     : null;
+  var faixas = calcularFaixasEsperadas(semanas, severidade, atual, taxaAtual);
   var cartoes = [
     {
       rotulo: "Incidentes no período",
       valor: atual.total,
-      variacao: montarVariacao(atual.total, anterior.total, "percentual"),
+      faixa: faixas.total,
+      formatarFaixa: function (valor) {
+        return valor;
+      },
+      variacao: montarVariacao(
+        atual.total,
+        anterior.total,
+        "percentual",
+      ),
       detalhe: atual.criticos + " críticos e " + atual.atencao + " de atenção",
     },
     {
       rotulo: "Tempo mediano para encerrar",
       valor: formatarDuracao(atual.mediana),
-      variacao: montarVariacao(atual.mediana, anterior.mediana, "minutos"),
+      faixa: faixas.tempoMediano,
+      formatarFaixa: formatarDuracao,
+      variacao: montarVariacao(
+        atual.mediana,
+        anterior.mediana,
+        "minutos",
+      ),
       detalhe:
         "P90: " +
         formatarDuracao(
@@ -998,6 +1154,10 @@ function renderizarKpis(semanas, severidade) {
     {
       rotulo: "Horas em estado crítico",
       valor: Math.round(atual.minutosCriticos / 60) + "h",
+      faixa: faixas.horasCriticas,
+      formatarFaixa: function (valor) {
+        return valor + "h";
+      },
       variacao: montarVariacao(
         atual.minutosCriticos,
         anterior.minutosCriticos,
@@ -1008,22 +1168,43 @@ function renderizarKpis(semanas, severidade) {
     {
       rotulo: "Incidentes reincidentes",
       valor: taxaAtual === null ? "—" : Math.round(taxaAtual) + "%",
-      variacao: montarVariacao(taxaAtual, taxaAnterior, "percentual"),
+      faixa: faixas.reincidencia,
+      formatarFaixa: function (valor) {
+        return valor + "%";
+      },
+      variacao: montarVariacao(
+        taxaAtual,
+        taxaAnterior,
+        "percentual",
+      ),
       detalhe:
         atual.reincidentes + " de " + atual.total + " voltaram em até 14 dias",
     },
   ];
   document.getElementById("gradeKpis").innerHTML = cartoes
-    .map(function (cartao) {
+    .map(function (cartao, posicao) {
+      var classe = classeDoEstado(cartao.faixa.estado);
+      var idDica = "dicaFaixaKpi" + posicao;
       return (
         '<div class="cartaoKpi ' +
-        cartao.variacao.classe +
-        '"><div class="kpiRotulo">' +
+        classe +
+        '"><div class="kpiTopo"><div class="kpiRotulo">' +
         cartao.rotulo +
-        '</div><div class="kpiValor">' +
+        '</div><span class="seloKpi ' +
+        classe +
+        '" tabindex="0" aria-describedby="' +
+        idDica +
+        '">' +
+        TEXTO_SELO_KPI[cartao.faixa.estado] +
+        '<span class="dicaInfo" id="' +
+        idDica +
+        '" role="tooltip">' +
+        textoDaFaixa(cartao.faixa, cartao.formatarFaixa) +
+        "</span></span></div><div class=\"kpiValor\">" +
         cartao.valor +
         "</div>" +
         cartao.variacao.html +
+        ' <span class="kpiComparacao">vs período anterior</span>' +
         '<div class="kpiDetalhe">' +
         cartao.detalhe +
         "</div></div>"

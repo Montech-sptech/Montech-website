@@ -58,12 +58,24 @@ main {
 .kpiRotulo { color: var(--textoSuave); font-size: 12px; }
 .kpiValor { font-size: clamp(24px, 2.4vw, 32px); font-weight: 700; margin: 8px 0 6px; }
 .kpiDetalhe { color: var(--textoSuave); font-size: 12px; margin-top: 6px; }
-.cartaoKpi.pior { background: rgba(255, 107, 107, 0.08); border-color: rgba(255, 107, 107, 0.45); }
-.cartaoKpi.melhor { background: rgba(96, 217, 141, 0.07); border-color: rgba(96, 217, 141, 0.4); }
+.cartaoKpi.pior { background: rgba(255, 107, 107, 0.08); border-color: rgba(255, 107, 107, 0.8); }
+.cartaoKpi.melhor { background: rgba(96, 217, 141, 0.07); border-color: rgba(96, 217, 141, 0.7); }
+.kpiTopo { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 6px 8px; }
+.seloKpi {
+    position: relative; display: inline-flex; align-items: center; white-space: nowrap;
+    padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--bordaCartao); color: var(--textoSuave); cursor: help; outline: 0;
+}
+.seloKpi.pior { background: rgba(255, 107, 107, 0.18); border-color: rgba(255, 107, 107, 0.6); color: #ffb3b3; }
+.seloKpi.melhor { background: rgba(96, 217, 141, 0.12); border-color: rgba(96, 217, 141, 0.5); color: var(--verde); }
+.seloKpi:focus-visible { outline: 2px solid var(--azulClaro); outline-offset: 2px; }
+.seloKpi .dicaInfo { left: auto; right: 0; width: min(240px, calc(100vw - 48px)); white-space: normal; }
+.seloKpi:hover .dicaInfo, .seloKpi:focus .dicaInfo { display: block; }
 .variacao { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .variacao.pior { color: var(--vermelho); }
 .variacao.melhor { color: var(--verde); }
 .variacao.neutro { color: var(--textoSuave); }
+.kpiComparacao { color: var(--textoSuave); font-size: 11px; }
 
 /* ===== Gráficos ===== */
 .gradeGraficosInferiores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }

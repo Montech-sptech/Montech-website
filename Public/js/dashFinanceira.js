@@ -22,7 +22,22 @@ const formatarPct = (valor) =>
 const formatarPctComSinal = (valor) =>
   ehNumero(valor) ? (valor >= 0 ? "+" : "") + formatarPct(valor) : SEM_DADO;
 
-const formatarInteiro = (valor) => (ehNumero(valor) ? valor.toLocaleString("pt-BR") : SEM_DADO);
+const formatarTickEixoY = (valor) => {
+  if (!Number.isFinite(Number(valor))) return String(valor);
+
+  const numerico = Number(valor);
+  const absoluto = Math.abs(numerico);
+
+  if (absoluto >= 1000000) {
+    return (numerico / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mi";
+  }
+
+  if (absoluto >= 1000) {
+    return (numerico / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil";
+  }
+
+  return numerico.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+};
 
 /* Níveis visuais dos chips (verde / amarelo / vermelho) */
 const nivelOrcamento = (pct) => (pct >= 100 ? "bad" : pct >= 85 ? "warn" : "good");
@@ -129,16 +144,15 @@ function renderizarKpis(d) {
     `vs. ${formatarBrl(d.gasto_mes_anterior_brl)} gastos no mês anterior`,
   );
 
-  const notaVoos = ehNumero(d.voos_mes)
-    ? `✈ ${formatarInteiro(d.voos_mes)} voos no mês` +
-      (ehNumero(d.variacao_voos_pct) ? ` (${formatarPctComSinal(d.variacao_voos_pct)})` : "")
-    : "";
+  const notaMediaDiaria = ehNumero(d.valor_media_dia_mes_anterior_brl)
+    ? `vs. ${formatarBrlCentavos(d.valor_media_dia_mes_anterior_brl)} / dia no mês anterior`
+    : "vs. mês anterior sem base de comparação";
   definirKpi(
     "kpi-daily",
-    formatarBrl(d.gasto_medio_diario_brl) + " / dia",
+    formatarBrlCentavos(d.gasto_medio_diario_brl) + " / dia",
     formatarPctComSinal(d.variacao_media_diaria_pct),
     nivelVariacao(d.variacao_media_diaria_pct),
-    notaVoos,
+    notaMediaDiaria,
   );
 }
 
@@ -298,7 +312,7 @@ function renderizarGrafico(d) {
             maxTicksLimit: 6,
             font: { size: 15 },
             padding: 8,
-            callback: (valor) => (valor / 1000).toFixed(0) + "k",
+            callback: (valor) => formatarTickEixoY(valor),
           },
         },
       },

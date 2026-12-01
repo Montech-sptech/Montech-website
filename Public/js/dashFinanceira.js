@@ -142,12 +142,12 @@ function renderizarKpis(d) {
     formatarPctComSinal(d.variacao_vs_mes_anterior_pct),
     formatarBrlComSinal(d.variacao_vs_mes_anterior_brl),
     nivelVariacao(d.variacao_vs_mes_anterior_pct),
-    `vs. ${formatarBrl(d.gasto_mes_anterior_brl)} gastos no mês anterior`,
+    `em comparação aos ${formatarBrl(d.gasto_mes_anterior_brl)} gastos no mês anterior`,
   );
 
   const notaMediaDiaria = ehNumero(d.valor_media_dia_mes_anterior_brl)
-    ? `vs. ${formatarBrlCentavos(d.valor_media_dia_mes_anterior_brl)} / dia no mês anterior`
-    : "vs. mês anterior sem base de comparação";
+    ? `em comparação aos ${formatarBrlCentavos(d.valor_media_dia_mes_anterior_brl)} / dia no mês anterior`
+    : "mês anterior sem base de comparação";
   definirKpi(
     "kpi-daily",
     formatarBrlCentavos(d.gasto_medio_diario_brl) + " / dia",

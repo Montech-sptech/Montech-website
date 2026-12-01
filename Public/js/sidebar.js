@@ -28,12 +28,6 @@ const OPCOES_DASHBOARD = [
     permissao: "VISUALIZAR_DASHBOARD",
   },
   {
-    pagina: "saude_tendencia.html",
-    rotulo: "Saúde e tendência",
-    rotuloCompacto: "Saúde",
-    permissao: "VISUALIZAR_DASHBOARD",
-  },
-  {
     pagina: "analise_alerta.html",
     rotulo: "Análise de alerta",
     rotuloCompacto: "Alertas",
@@ -44,6 +38,12 @@ const OPCOES_DASHBOARD = [
     rotulo: "Resposta a incidentes",
     rotuloCompacto: "Resposta",
     permissao: "VISUALIZAR_DASHBOARD_GESTOR",
+  },
+  {
+    pagina: "dashFinanceira.html",
+    rotulo: "Gestão de custos",
+    rotuloCompacto: "Custos",
+    permissao: "VISUALIZAR_DASHBOARD",
   },
 ];
 

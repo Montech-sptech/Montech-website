@@ -358,29 +358,6 @@ body {
   position: relative;
   height: 220px;
 }
-.info-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 1px solid rgba(201, 204, 245, 0.45);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  font-style: italic;
-  font-family: Georgia, serif;
-  cursor: pointer;
-  transition:
-    color 0.15s,
-    border-color 0.15s;
-}
-.info-btn:hover,
-.info-btn:focus-visible {
-  color: var(--blue);
-  border-color: var(--blue);
-  outline: 0;
-}
 #pie-chart {
   position: absolute;
   inset: 0;
@@ -405,7 +382,7 @@ body {
 }
 /* legenda do card: só cor + nome */
 #pie-legend .pie-item {
-  grid-template-columns: 10px 1fr;
+  grid-template-columns: 10px 1fr auto;
   align-items: center;
 }
 #pie-legend .pie-dot {
@@ -415,73 +392,8 @@ body {
   font-weight: 500;
   color: var(--muted);
 }
-
-/* modal de detalhes da composição */
-#pie-modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(3, 5, 22, 0.78);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  z-index: 50;
-}
-#pie-modal.open {
-  display: flex;
-}
-#pie-dialog {
-  width: 100%;
-  max-width: 540px;
-  max-height: 85vh;
-  overflow: auto;
-  background: var(--surface-solid);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 22px 24px;
-}
-#pie-dialog .card-head {
-  margin: 0;
-}
-#pie-modal-close {
-  background: none;
-  border: 0;
-  color: var(--muted);
-  font-size: 24px;
-  cursor: pointer;
-  line-height: 1;
-}
-#pie-modal-close:hover,
 #history-close:hover {
   color: var(--text);
-}
-#pie-detalhes {
-  list-style: none;
-  padding: 0;
-  margin-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-#pie-detalhes .pie-item {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 12px 14px;
-}
-#pie-detalhes .pie-item.total {
-  background: transparent;
-  grid-template-columns: 1fr auto;
-}
-#pie-detalhes .pie-name {
-  font-size: 14px;
-}
-#pie-detalhes .pie-aws {
-  font-size: 12px;
-  margin-top: 2px;
-}
-#pie-detalhes .pie-valor {
-  font-size: 14px;
 }
 .pie-dot {
   width: 10px;
@@ -510,7 +422,7 @@ body {
 .pie-pct {
   display: block;
   font-size: 11px;
-  font-weight: 400;
+  font-weight: 600;
   color: var(--muted);
 }
 

@@ -343,30 +343,12 @@ function renderizarLegendaPizza(fatias) {
   lista.replaceChildren(
     ...fatias.map((fatia, indice) => {
       const item = criarElemento("li", "pie-item");
-      item.append(criarPonto(indice), criarElemento("span", "pie-name", fatia.categoria));
+      const valor = criarElemento("div", "pie-valor", formatarBrlCentavos(fatia.valor_brl));
+      valor.prepend(criarElemento("span", "pie-pct", formatarPct(fatia.pct)));
+      item.append(criarPonto(indice), criarElemento("span", "pie-name", fatia.categoria), valor);
       return item;
     }),
   );
-}
-
-function renderizarDetalhesPizza(d, fatias) {
-  $("pie-modal-subtitle").textContent = `Gasto acumulado no mês até o dia ${d.dias_decorridos}`;
-
-  const itens = fatias.map((fatia, indice) => {
-    const item = criarElemento("li", "pie-item");
-    const valor = criarElemento("div", "pie-valor", formatarBrlCentavos(fatia.valor_brl));
-    valor.append(criarElemento("span", "pie-pct", formatarPct(fatia.pct)));
-    item.append(criarPonto(indice), criarElemento("div", "pie-name", fatia.categoria), valor);
-    return item;
-  });
-
-  const total = criarElemento("li", "pie-item total");
-  total.append(
-    criarElemento("span", "pie-name", "Total gasto no mês"),
-    criarElemento("span", "pie-valor", formatarBrlCentavos(d.gasto_mes_brl)),
-  );
-
-  $("pie-detalhes").replaceChildren(...itens, total);
 }
 
 // Porcentagem desenhada sobre cada fatia
@@ -402,7 +384,6 @@ function renderizarPizza(d) {
 
   $("pie-section").hidden = false;
   renderizarLegendaPizza(fatias);
-  renderizarDetalhesPizza(d, fatias);
 
   new Chart($("pie-chart"), {
     type: "pie",
@@ -512,14 +493,10 @@ function vincularEventos() {
     alternarModal("history-modal", true);
   });
   $("history-close").addEventListener("click", () => alternarModal("history-modal", false));
-  $("pie-info-btn").addEventListener("click", () => alternarModal("pie-modal", true));
-  $("pie-modal-close").addEventListener("click", () => alternarModal("pie-modal", false));
 
-  ["history-modal", "pie-modal"].forEach((id) =>
-    $(id).addEventListener("click", (evento) => {
-      if (evento.target === $(id)) alternarModal(id, false);
-    }),
-  );
+  $("history-modal").addEventListener("click", (evento) => {
+    if (evento.target === $("history-modal")) alternarModal("history-modal", false);
+  });
 
   $("history-list").addEventListener("click", async (evento) => {
     const botao = evento.target.closest("button[data-periodo]");
@@ -536,7 +513,6 @@ function vincularEventos() {
   document.addEventListener("keydown", (evento) => {
     if (evento.key === "Escape") {
       alternarModal("history-modal", false);
-      alternarModal("pie-modal", false);
     }
   });
 }

@@ -176,8 +176,8 @@ var limitesPlugin = {
 function labelsTempo(qtd) {
     var out = [];
     for (var i = 0; i < qtd; i++) {
-        var min = Math.round((qtd - 1 - i) * 60 / Math.max(1, qtd - 1));
-        out.push(min === 0 ? "agora" : "-" + min + " min");
+        var seg = (qtd - 1 - i) * 10;
+        out.push(seg === 0 ? "agora" : "-" + seg + "s");
     }
     return out;
 }
@@ -196,7 +196,7 @@ function legendaHtml(nomeLinha, corVar, thr, unit) {
 function criarGrafico(canvasId, nomeLinha, dados, thr, corVar, maxY, unit) {
     var canvas = document.getElementById(canvasId);
     if (!canvas || typeof Chart === "undefined") return;
-    maxY = maxY || 100;
+    maxY = maxY !== undefined ? maxY : 100;
     unit = unit || "%";
     var cor = cssVar(corVar);
     var corLinha = cssVar("--line");
@@ -290,7 +290,7 @@ function draw() {
         var outros = [];
         if (comps.r) outros.push({ id: "ch_ram", nome: "Uso de RAM", t: 'Memória RAM (%) · atual ' + s.r + '%', d: H[s.n].ram_pct, thr: T[s.n].r, cor: "--s2", maxY: 100, unit: "%" });
         if (comps.k) outros.push({ id: "ch_disco", nome: "Uso de Disco", t: 'Disco (%) · atual ' + s.k + '%', d: H[s.n].disco_pct, thr: T[s.n].k, cor: "--s3", maxY: 100, unit: "%" });
-        if (comps.net) outros.push({ id: "ch_rede", nome: "Tráfego de Rede", t: 'Rede (MB/s) · atual ' + s.net.toFixed(1) + ' MB/s', d: H[s.n].rede_mbps, thr: [], cor: "--s4", maxY: 60, unit: " MB/s" });
+        if (comps.net) outros.push({ id: "ch_rede", nome: "Tráfego de Rede", t: 'Rede (MB/s) · atual ' + s.net.toFixed(3) + ' MB/s', d: H[s.n].rede_mbps, thr: [], cor: "--s4", maxY: null, unit: " MB/s" });
         if (comps.sw) outros.push({ id: "ch_swap", nome: "Uso de Swap", t: 'Swap (%) · atual ' + s.sw + '%', d: H[s.n].swap_pct, thr: [], cor: "--s5", maxY: 100, unit: "%" });
 
         var blocos = "";
@@ -311,8 +311,8 @@ function draw() {
     } else {
         var rows = P[cur].slice().sort(function (a, b) { return sortK == "nome" ? (a.nome < b.nome ? -1 : 1) : b[sortK] - a[sortK] });
         h = '<div class="dh"><h2>' + s.n + ' · Processos</h2><div class="btns"><button type="button" onclick="go(cur,view)">Fechar</button></div></div>' +
-            '<div class="tw"><table class="pt"><thead><tr><th onclick="sortK=\'pid\';draw()">PID</th><th onclick="sortK=\'nome\';draw()">Processo</th><th onclick="sortK=\'cpu_pct\';draw()">CPU% ▾</th><th onclick="sortK=\'mem_pct\';draw()">MEM%</th><th onclick="sortK=\'rede_mbps\';draw()">Rede (MB/s)</th><th onclick="sortK=\'disco_mb\';draw()">Disco (MB)</th><th>Status</th></tr></thead><tbody>' +
-            rows.map(function (r) { return '<tr class="' + (r.critico ? "crit" : "") + '"><td>' + r.pid + '</td><td>' + r.nome + '</td><td>' + r.cpu_pct.toFixed(1) + '</td><td>' + r.mem_pct.toFixed(1) + '</td><td>' + r.rede_mbps.toFixed(2) + '</td><td>' + r.disco_mb + '</td><td>' + r.status + '</td></tr>' }).join("") + '</tbody></table></div>';
+            '<div class="tw"><table class="pt"><thead><tr><th onclick="sortK=\'pid\';draw()">PID</th><th onclick="sortK=\'nome\';draw()">Processo</th><th onclick="sortK=\'cpu_pct\';draw()">CPU% ▾</th><th onclick="sortK=\'mem_pct\';draw()">MEM%</th><th>Status</th></tr></thead><tbody>' +
+            rows.map(function (r) { return '<tr class="' + (r.critico ? "crit" : "") + '"><td>' + r.pid + '</td><td>' + r.nome + '</td><td>' + r.cpu_pct.toFixed(1) + '</td><td>' + r.mem_pct.toFixed(1) + '</td><td>' + r.status + '</td></tr>' }).join("") + '</tbody></table></div>';
         el.innerHTML = h;
     }
     syncFsBtn();
@@ -401,7 +401,7 @@ function atualizarDetalheAoVivo() {
         ch_cpu: { d: H[s.n].cpu_pct, tit: "tit_cpu", txt: "CPU (%) · atual " + s.c + "%" },
         ch_ram: { d: H[s.n].ram_pct, tit: "tit_ch_ram", txt: "Memória RAM (%) · atual " + s.r + "%" },
         ch_disco: { d: H[s.n].disco_pct, tit: "tit_ch_disco", txt: "Disco (%) · atual " + s.k + "%" },
-        ch_rede: { d: H[s.n].rede_mbps, tit: "tit_ch_rede", txt: "Rede (MB/s) · atual " + s.net.toFixed(1) + " MB/s" },
+        ch_rede: { d: H[s.n].rede_mbps, tit: "tit_ch_rede", txt: "Rede (MB/s) · atual " + s.net.toFixed(3) + " MB/s" },
         ch_swap: { d: H[s.n].swap_pct, tit: "tit_ch_swap", txt: "Swap (%) · atual " + s.sw + "%" }
     };
 

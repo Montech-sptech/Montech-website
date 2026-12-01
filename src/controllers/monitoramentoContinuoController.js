@@ -23,14 +23,15 @@ function temMetricasValidas(val) {
   );
 }
 
-function extrairUltimosPontos(arr, maxPontos) {
+function extrairUltimosPontos(arr, maxPontos, casas) {
   if (!Array.isArray(arr) || arr.length === 0) return [];
   var validos = arr.filter(function (v) {
     return v !== null && v !== undefined && Number.isFinite(Number(v));
   });
   if (validos.length === 0) return [];
+  var dec = casas != null ? casas : 1;
   return validos.slice(-maxPontos).map(function (v) {
-    return num(v, 1);
+    return num(v, dec);
   });
 }
 
@@ -62,7 +63,7 @@ function atualizarHistorico(token, ultimaColeta, val) {
       ram_pct: num(val.ram, 1),
       disco_pct: num(val.disco, 1),
       temperatura_c: num(val.temperatura, 1),
-      rede_mbps: num(val.rede, 2),
+      rede_mbps: num(val.rede, 3),
       swap_pct: num(val.swap, 1),
     };
     h.ultimasMetricas = m;
@@ -189,7 +190,7 @@ async function obterMonitoramentoGold(req, res) {
           cpu_pct: escolherSerie(extrairUltimosPontos(s.cpu, MAX_PONTOS_SERIE), hist.cpu_pct, metricasAtuais.cpu_pct),
           ram_pct: escolherSerie(extrairUltimosPontos(s.ram, MAX_PONTOS_SERIE), hist.ram_pct, metricasAtuais.ram_pct),
           disco_pct: escolherSerie(extrairUltimosPontos(s.disco, MAX_PONTOS_SERIE), hist.disco_pct, metricasAtuais.disco_pct),
-          rede_mbps: escolherSerie(extrairUltimosPontos(s.rede, MAX_PONTOS_SERIE), hist.rede_mbps, metricasAtuais.rede_mbps),
+          rede_mbps: escolherSerie(extrairUltimosPontos(s.rede, MAX_PONTOS_SERIE, 3), hist.rede_mbps, metricasAtuais.rede_mbps),
           swap_pct: escolherSerie(extrairUltimosPontos(s.swap, MAX_PONTOS_SERIE), hist.swap_pct, metricasAtuais.swap_pct),
         },
         processos: listaProcessos,

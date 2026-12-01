@@ -533,6 +533,10 @@ function vincularEventos() {
 
 /* ========== Inicialização ========== */
 async function iniciar() {
+  if (typeof mostrarSpinnerDashFinanceira === "function") {
+    mostrarSpinnerDashFinanceira();
+  }
+
   vincularEventos();
   try {
     estado.registros = normalizarRegistros(await carregarDados());
@@ -552,6 +556,10 @@ async function iniciar() {
   } catch (erro) {
     console.error(erro);
     mostrarErro("Não foi possível carregar os dados de faturamento: " + erro.message);
+  } finally {
+    if (typeof ocultarSpinnerDashFinanceira === "function") {
+      ocultarSpinnerDashFinanceira();
+    }
   }
 }
 

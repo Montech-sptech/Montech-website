@@ -12,9 +12,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
     <link rel="stylesheet" href="../css/dashFinanceira.css" />
+    <link rel="stylesheet" href="../css/spinner.css" />
     <link rel="stylesheet" href="../css/sidebar.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+    <script src="../js/spinner.js" defer></script>
     <script src="../js/dashFinanceira.js" defer></script>
     <script src="../js/sidebar.js" defer></script>
   </head>
@@ -92,7 +94,7 @@
           </button>
         </div>
       </aside>
-    <main class="mg" id="billing-dashboard">
+    <main class="mg dashboard-loading" id="billing-dashboard">
         <div id="error-banner" role="alert" hidden></div>
       <header id="topbar">
         <div id="topbar-heading">
@@ -126,6 +128,13 @@
           </div>
         </div>
       </header>
+
+      <section class="loading-state" id="loading-state" aria-live="polite" aria-label="Carregamento da dashboard">
+        <div class="loading-card">
+          <div class="spinner-simples" aria-hidden="true"></div>
+          <p class="loading-texto">buscando dados</p>
+        </div>
+      </section>
 
       <section id="kpi-grid" aria-label="Indicadores">
         <article class="card kpi" id="kpi-spent">

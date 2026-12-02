@@ -148,9 +148,9 @@
           <label class="filtroPilula"
             >Período
             <select id="filtroPeriodo">
-              <option value="4">Último mês</option>
-              <option value="12">3 meses</option>
-              <option value="24">6 meses</option>
+              <option value="7">Últimos 7 dias</option>
+              <option value="15">Últimos 15 dias</option>
+              <option value="30">Últimos 30 dias</option>
             </select>
           </label>
           <label class="filtroPilula"
@@ -162,11 +162,11 @@
             </select>
           </label>
         </div>
-        <div class="grupoAcoes">
-          <span class="seloDadosExemplo"><i></i>Dados de exemplo</span>
-          <button type="button" class="botaoPrimario" id="botaoExportar">
-            Exportar relatórios
-          </button>
+        <div class="grupoStatus">
+          <span class="statusAtualizacao" role="status">
+            <i aria-hidden="true"></i>
+            <span id="tempoAtualizacao"></span>
+          </span>
         </div>
       </div>
 
@@ -185,14 +185,14 @@
           <div>
             <h2 class="tituloGrafico">Desempenho dentro do padrão</h2>
             <p class="descricaoGrafico">
-              Tempo mediano de resolução, por semana
+              Mediana semanal do histórico e do período selecionado
             </p>
           </div>
           <span class="seloEstado" id="seloControle"></span>
         </div>
         <div class="areaGrafico"><canvas id="graficoControle"></canvas></div>
         <div class="legendaGrafico">
-          <span><i style="background: #4fa3ff"></i>Mediana da semana</span>
+          <span><i style="background: #4fa3ff"></i>Mediana semanal e do período filtrado</span>
           <span>
             <i style="background: rgba(96, 217, 141, 0.4)"></i>Faixa normal
             <span
@@ -201,10 +201,10 @@
               aria-describedby="dicaFaixaNormal"
               >i
               <span class="dicaInfo" id="dicaFaixaNormal" role="tooltip"
-                >A faixa verde mostra o que é normal para a operação, calculado
-                nas 12 semanas anteriores ao período escolhido. Um ponto fora
-                dela indica mudança real de comportamento; dentro dela, é
-                oscilação do dia a dia.</span
+                >A faixa verde mostra a média das medianas semanais ± 2 desvios
+                padrão, calculada nas 4 semanas anteriores ao período
+                escolhido. Um ponto fora dela indica uma mudança maior que a
+                variação observada nesse histórico.</span
               >
             </span>
           </span>
@@ -305,44 +305,5 @@
       </section>
     </main>
 
-    <div class="fundoModal" id="modalExportar" hidden>
-      <div
-        class="janelaModal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tituloModal"
-      >
-        <h2 id="tituloModal">Exportar relatório</h2>
-        <p class="descricaoGrafico">
-          Escolha um mês ou defina as datas de início e fim.
-        </p>
-        <div class="atalhosMes" id="atalhosMes"></div>
-        <div class="camposData">
-          <label
-            >Data inicial<input
-              type="date"
-              id="dataInicial"
-              min="2025-11-03"
-              max="2026-10-31"
-          /></label>
-          <label
-            >Data final<input
-              type="date"
-              id="dataFinal"
-              min="2025-11-03"
-              max="2026-10-31"
-          /></label>
-        </div>
-        <p class="avisoModal" id="avisoModal"></p>
-        <div class="rodapeModal">
-          <button type="button" class="botaoSecundario" id="botaoCancelar">
-            Cancelar
-          </button>
-          <button type="button" class="botaoPrimario" id="botaoBaixar">
-            Baixar PDF
-          </button>
-        </div>
-      </div>
-    </div>
   </body>
 </html>

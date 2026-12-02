@@ -57,13 +57,15 @@ async function lerJsonS3(chave) {
   }
 }
 
-function dataHojeSaoPaulo() {
+function dataHojeSaoPaulo(refMs) {
+  var dt = refMs ? new Date(Number(refMs)) : new Date();
+  if (isNaN(dt.getTime())) dt = new Date();
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+  }).format(dt);
 }
 
 function dataHojeDDMMAAAA() {
@@ -75,8 +77,12 @@ function buscarAtualS3(idEmpresa, idAeroporto, token) {
   return lerJsonS3(`03-gold/atual/${idEmpresa}/${idAeroporto}/${token}.json`);
 }
 
-function buscarSeriesHojeS3(idEmpresa, idAeroporto, token) {
+async function buscarSeriesHojeS3(idEmpresa, idAeroporto, token, refMs) {
+  var dataAlvo = dataHojeSaoPaulo(refMs);
+  var res = await lerJsonS3(`03-gold/series/${idEmpresa}/${idAeroporto}/${token}/${dataAlvo}.json`);
+  if (res || !refMs) return res;
   var hoje = dataHojeSaoPaulo();
+  if (hoje === dataAlvo) return null;
   return lerJsonS3(`03-gold/series/${idEmpresa}/${idAeroporto}/${token}/${hoje}.json`);
 }
 

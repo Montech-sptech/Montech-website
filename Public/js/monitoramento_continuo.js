@@ -176,8 +176,8 @@ var limitesPlugin = {
 function labelsTempo(qtd) {
     var out = [];
     for (var i = 0; i < qtd; i++) {
-        var seg = (qtd - 1 - i) * 10;
-        out.push(seg === 0 ? "agora" : "-" + seg + "s");
+        var min = qtd - 1 - i;
+        out.push(min === 0 ? "agora" : "-" + min + " min");
     }
     return out;
 }
@@ -219,8 +219,9 @@ function criarGrafico(canvasId, nomeLinha, dados, thr, corVar, maxY, unit) {
                     return grad;
                 },
                 fill: true,
+                spanGaps: true,
                 borderWidth: 2.5,
-                pointRadius: 2.5,
+                pointRadius: 2,
                 pointHoverRadius: 5,
                 pointBackgroundColor: cor,
                 tension: 0.25
@@ -249,7 +250,7 @@ function criarGrafico(canvasId, nomeLinha, dados, thr, corVar, maxY, unit) {
                 x: {
                     grid: { color: "rgba(31, 42, 99, 0.35)" },
                     border: { display: false },
-                    ticks: { color: corTexto, font: { size: 12.5, weight: "500" }, maxTicksLimit: 6 }
+                    ticks: { color: corTexto, font: { size: 12.5, weight: "500" }, maxTicksLimit: 7 }
                 },
                 y: {
                     min: 0,

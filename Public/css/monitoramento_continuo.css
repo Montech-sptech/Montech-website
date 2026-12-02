@@ -99,7 +99,7 @@ body { margin: 0; background: #080c26; font-family: 'Inter', system-ui, sans-ser
 }
 .mg h2 { font-family: 'Space Grotesk', 'Inter', sans-serif; font-size: clamp(17px, 1.45vw, 20px); margin: 0; font-weight: 700; }
 .mg .temp { display: flex; align-items: center; gap: 6px; height: 24px; margin: 2px 0 6px; color: var(--mu); } .mg .temp b { font-size: 16px; }
-.mg .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 14px; }
+.mg .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 34px; }
 .mg .two > div { min-width: 0; }
 .mg .two h3 { margin-bottom: 6px; }
 .mg .two .full { grid-column: 1 / -1; }

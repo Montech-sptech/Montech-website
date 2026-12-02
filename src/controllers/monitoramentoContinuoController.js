@@ -1,7 +1,8 @@
 var monitoramentoContinuoModel = require("../models/monitoramentoContinuoModel");
 
 var JANELA_ONLINE_MS = 15 * 60 * 1000; // 15 minutos
-var MAX_PONTOS_SERIE = 12;
+var JANELA_MINUTOS = 60; // últimos 60 minutos (-60 min até agora = 61 pontos)
+var MAX_PONTOS_SERIE = JANELA_MINUTOS + 1;
 
 // Histórico e último snapshot válido em memória por servidor
 var historicoEmMemoria = {};
@@ -23,16 +24,45 @@ function temMetricasValidas(val) {
   );
 }
 
-function extrairUltimosPontos(arr, maxPontos, casas) {
+function extrairSeriePorMinuto(arr, passoMs, totalMinutos, casas) {
   if (!Array.isArray(arr) || arr.length === 0) return [];
-  var validos = arr.filter(function (v) {
-    return v !== null && v !== undefined && Number.isFinite(Number(v));
-  });
-  if (validos.length === 0) return [];
+  var passo = passoMs && Number(passoMs) > 0 ? Number(passoMs) : 10000;
+  var pontosPorMinuto = Math.max(1, Math.round(60000 / passo));
   var dec = casas != null ? casas : 1;
-  return validos.slice(-maxPontos).map(function (v) {
-    return num(v, dec);
-  });
+
+  var ultimoIdx = -1;
+  for (var i = arr.length - 1; i >= 0; i--) {
+    if (arr[i] !== null && arr[i] !== undefined && Number.isFinite(Number(arr[i]))) {
+      ultimoIdx = i;
+      break;
+    }
+  }
+  if (ultimoIdx === -1) return [];
+
+  var minFinal = Math.floor(ultimoIdx / pontosPorMinuto);
+  var minInicial = minFinal - totalMinutos;
+  var resultado = [];
+
+  for (var m = minInicial; m <= minFinal; m++) {
+    if (m < 0) {
+      resultado.push(null);
+      continue;
+    }
+    var inicio = m * pontosPorMinuto;
+    var fim = Math.min(arr.length, inicio + pontosPorMinuto);
+    var soma = 0;
+    var qtd = 0;
+    for (var j = inicio; j < fim; j++) {
+      var v = arr[j];
+      if (v !== null && v !== undefined && Number.isFinite(Number(v))) {
+        soma += Number(v);
+        qtd++;
+      }
+    }
+    resultado.push(qtd > 0 ? num(soma / qtd, dec) : null);
+  }
+
+  return resultado;
 }
 
 function atualizarHistorico(token, ultimaColeta, val) {
@@ -68,8 +98,9 @@ function atualizarHistorico(token, ultimaColeta, val) {
     };
     h.ultimasMetricas = m;
 
-    if (ultimaColeta > 0 && ultimaColeta !== h.ultimoTs) {
-      h.ultimoTs = ultimaColeta;
+    var minutoAtual = ultimaColeta > 0 ? Math.floor(ultimaColeta / 60000) : 0;
+    if (minutoAtual > 0 && minutoAtual !== h.ultimoTs) {
+      h.ultimoTs = minutoAtual;
       ["cpu_pct", "ram_pct", "disco_pct", "rede_mbps", "swap_pct"].forEach(function (k) {
         h[k].push(m[k]);
         if (h[k].length > MAX_PONTOS_SERIE) h[k].shift();
@@ -123,10 +154,9 @@ async function obterMonitoramentoGold(req, res) {
       var srv = servidoresDb[i];
       var nome = srv.nomeServidor;
 
-      var [rowsLimites, atual, seriesObj, processosObj] = await Promise.all([
+      var [rowsLimites, atual, processosObj] = await Promise.all([
         monitoramentoContinuoModel.listarLimitesPorServidor(srv.idServidor),
         monitoramentoContinuoModel.buscarAtualS3(srv.fkEmpresa, srv.fkAeroporto, srv.token),
-        monitoramentoContinuoModel.buscarSeriesHojeS3(srv.fkEmpresa, srv.fkAeroporto, srv.token),
         monitoramentoContinuoModel.buscarProcessosS3(srv.fkEmpresa, srv.fkAeroporto, srv.token),
       ]);
 
@@ -140,6 +170,13 @@ async function obterMonitoramentoGold(req, res) {
       var ultimaColeta = atual && atual.ultimaColeta ? Number(atual.ultimaColeta) : 0;
       var online = ultimaColeta > 0 && agora - ultimaColeta <= JANELA_ONLINE_MS;
 
+      var seriesObj = await monitoramentoContinuoModel.buscarSeriesHojeS3(
+        srv.fkEmpresa,
+        srv.fkAeroporto,
+        srv.token,
+        ultimaColeta || null
+      );
+
       if (atual && atual.geradoEm && Number(atual.geradoEm) > maiorGeradoEm) {
         maiorGeradoEm = Number(atual.geradoEm);
       }
@@ -147,6 +184,7 @@ async function obterMonitoramentoGold(req, res) {
       var hist = atualizarHistorico(srv.token, ultimaColeta, val);
       var metricasAtuais = hist.ultimasMetricas;
       var s = seriesObj && seriesObj.series ? seriesObj.series : {};
+      var passoMs = seriesObj && seriesObj.passoMs ? Number(seriesObj.passoMs) : 10000;
       var listaBruta = Array.isArray(processosObj)
         ? processosObj
         : processosObj && Array.isArray(processosObj.processos)
@@ -187,11 +225,11 @@ async function obterMonitoramentoGold(req, res) {
         online: online,
         metricas_atuais: metricasAtuais,
         serie_60min: {
-          cpu_pct: escolherSerie(extrairUltimosPontos(s.cpu, MAX_PONTOS_SERIE), hist.cpu_pct, metricasAtuais.cpu_pct),
-          ram_pct: escolherSerie(extrairUltimosPontos(s.ram, MAX_PONTOS_SERIE), hist.ram_pct, metricasAtuais.ram_pct),
-          disco_pct: escolherSerie(extrairUltimosPontos(s.disco, MAX_PONTOS_SERIE), hist.disco_pct, metricasAtuais.disco_pct),
-          rede_mbps: escolherSerie(extrairUltimosPontos(s.rede, MAX_PONTOS_SERIE, 3), hist.rede_mbps, metricasAtuais.rede_mbps),
-          swap_pct: escolherSerie(extrairUltimosPontos(s.swap, MAX_PONTOS_SERIE), hist.swap_pct, metricasAtuais.swap_pct),
+          cpu_pct: escolherSerie(extrairSeriePorMinuto(s.cpu, passoMs, JANELA_MINUTOS), hist.cpu_pct, metricasAtuais.cpu_pct),
+          ram_pct: escolherSerie(extrairSeriePorMinuto(s.ram, passoMs, JANELA_MINUTOS), hist.ram_pct, metricasAtuais.ram_pct),
+          disco_pct: escolherSerie(extrairSeriePorMinuto(s.disco, passoMs, JANELA_MINUTOS), hist.disco_pct, metricasAtuais.disco_pct),
+          rede_mbps: escolherSerie(extrairSeriePorMinuto(s.rede, passoMs, JANELA_MINUTOS, 3), hist.rede_mbps, metricasAtuais.rede_mbps),
+          swap_pct: escolherSerie(extrairSeriePorMinuto(s.swap, passoMs, JANELA_MINUTOS), hist.swap_pct, metricasAtuais.swap_pct),
         },
         processos: listaProcessos,
       };

@@ -1,12 +1,13 @@
 /**
- * Acesso à Gold no Amazon S3 — valida identificadores e lê os arquivos JSON
- * de séries diárias e agregações de diagnóstico. Usa as credenciais do ambiente.
+ * Acesso à Gold no Amazon S3 — valida identificadores e lê arquivos JSON
+ * de séries, diagnósticos e chamados com credenciais do ambiente.
  */
 "use strict";
 
 const {
     S3Client,
-    GetObjectCommand
+    GetObjectCommand,
+    ListObjectsV2Command
 } = require("@aws-sdk/client-s3");
 
 const clienteS3 = new S3Client({
@@ -94,6 +95,68 @@ async function lerJsonS3(chave) {
     }
 }
 
+// Lista somente arquivos JSON diretamente na partição de chamados do servidor.
+async function listarChavesJsonChamados({
+    idEmpresa,
+    idAeroporto,
+    token
+}) {
+    const ids = validarIdentificadores(
+        idEmpresa,
+        idAeroporto,
+        token
+    );
+    const prefixo =
+        `03-gold/chamados/${ids.empresa}/` +
+        `${ids.aeroporto}/${ids.token}/`;
+    const chaves = [];
+    let continuationToken;
+
+    do {
+        const resposta = await clienteS3.send(
+            new ListObjectsV2Command({
+                Bucket: obterBucket(),
+                Prefix: prefixo,
+                ContinuationToken: continuationToken
+            })
+        );
+
+        for (const objeto of resposta.Contents || []) {
+            if (
+                typeof objeto.Key !== "string" ||
+                !objeto.Key.startsWith(prefixo)
+            ) {
+                continue;
+            }
+
+            const nomeArquivo = objeto.Key.slice(prefixo.length);
+
+            if (
+                nomeArquivo &&
+                !nomeArquivo.includes("/") &&
+                nomeArquivo.endsWith(".json")
+            ) {
+                chaves.push(objeto.Key);
+            }
+        }
+
+        if (
+            resposta.IsTruncated &&
+            !resposta.NextContinuationToken
+        ) {
+            throw new Error(
+                "A listagem de chamados no S3 foi truncada sem cursor."
+            );
+        }
+
+        continuationToken = resposta.IsTruncated
+            ? resposta.NextContinuationToken
+            : undefined;
+    } while (continuationToken);
+
+    return chaves.sort();
+}
+
 // Lê a série diária de um servidor na partição empresa/aeroporto/token.
 async function lerSerieDiaria({
     idEmpresa,
@@ -142,5 +205,7 @@ async function lerDiagnosticoGold({
 
 module.exports = {
     lerSerieDiaria,
-    lerDiagnosticoGold
+    lerDiagnosticoGold,
+    listarChavesJsonChamados,
+    lerJsonS3
 };

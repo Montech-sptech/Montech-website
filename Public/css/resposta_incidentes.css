@@ -40,12 +40,15 @@ main {
 .filtroPilula select option { background: #0d1233; }
 .statusAtualizacao { display: flex; gap: 6px; align-items: center; color: var(--textoSuave); font-size: 12px; }
 .statusAtualizacao i { width: 7px; height: 7px; border-radius: 50%; background: var(--verde); }
+.statusAtualizacao.erro i { background: var(--vermelho); }
 
 /* ===== Cabeçalho da página ===== */
 .tituloPagina { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .tituloPagina h1 { font-size: clamp(20px, 2vw, 26px); }
 .seloServidores { background: #141a45; border: 1px solid var(--bordaCartao); border-radius: 6px; padding: 2px 8px; font-size: 11px; color: var(--textoSuave); }
 .subtituloPagina { color: var(--textoSuave); font-size: 12px; margin-top: 6px; }
+.erroDashboard { padding: 10px 12px; border: 1px solid rgba(255, 107, 107, 0.6); border-radius: 8px; background: rgba(255, 107, 107, 0.1); color: #ffb3b3; font-size: 12px; }
+.erroDashboard[hidden] { display: none; }
 
 /* ===== KPIs ===== */
 .gradeKpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }

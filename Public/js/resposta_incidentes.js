@@ -1,9 +1,9 @@
 // ===== Constantes =====
 var DIA_MS = 86400000;
-var DATA_FIM = new Date(2026, 9, 31, 23, 59, 59, 999);
-var ULTIMA_BUSCA_DADOS = Date.now() - 2 * 60 * 60 * 1000;
-var TOTAL_SEMANAS = 52;
+var DATA_FIM = new Date();
+var ULTIMA_BUSCA_DADOS = null;
 var SEMANAS_DE_HISTORICO = 8;
+var INTERVALO_ATUALIZACAO = 15 * 60 * 1000;
 var celulaMapaSelecionada = null;
 var COR_AZUL = "#4fa3ff",
   COR_AZUL_FORTE = "#0b48ff",
@@ -22,8 +22,6 @@ var pluginAlinharResumoTurnos = {
     resumo.style.width = grafico.chartArea.width + "px";
   },
 };
-var SERVIDORES = ["AIS", "SDV", "SPA"];
-var RECURSOS = ["CPU", "RAM", "Disco", "Swap"];
 var TURNOS = [
   { nome: "Madrugada", faixa: "00h–06h" },
   { nome: "Manhã", faixa: "06h–12h" },
@@ -31,105 +29,13 @@ var TURNOS = [
   { nome: "Noite", faixa: "18h–24h" },
 ];
 
-// ===== Dados mockados (quando houver API, só o array "incidentes" é substituído) =====
-function criarGerador(semente) {
-  var estado = semente;
-  return function () {
-    estado = (estado * 1664525 + 1013904223) % 4294967296;
-    return estado / 4294967296;
-  };
-}
+// Incidentes validados recebidos da API autenticada.
 var incidentes = [];
-function registrarIncidente(
-  inicio,
-  duracaoMinutos,
-  severidade,
-  servidor,
-  recurso,
-) {
-  incidentes.push({
-    inicio: inicio,
-    duracaoMinutos: duracaoMinutos,
-    severidade: severidade,
-    servidor: servidor,
-    recurso: recurso,
-    reincidente: false,
-  });
-}
-var gerarAleatorio = criarGerador(20261031);
-var quantidadeFixaDoPeriodoAnterior = { 4: 2, 5: 1, 6: 2, 7: 1 }; // set/26 fecha com 6 incidentes
-for (var indiceGerado = TOTAL_SEMANAS - 1; indiceGerado >= 4; indiceGerado--) {
-  var sorteioDeQuantidade = gerarAleatorio();
-  var quantidadeNaSemana =
-    quantidadeFixaDoPeriodoAnterior[indiceGerado] !== undefined
-      ? quantidadeFixaDoPeriodoAnterior[indiceGerado]
-      : sorteioDeQuantidade < 0.12
-        ? 0
-        : sorteioDeQuantidade < 0.5
-          ? 1
-          : sorteioDeQuantidade < 0.85
-            ? 2
-            : 3;
-  for (
-    var numeroDoIncidente = 0;
-    numeroDoIncidente < quantidadeNaSemana;
-    numeroDoIncidente++
-  ) {
-    var inicioGerado = new Date(
-      DATA_FIM.getTime() - (indiceGerado * 7 + gerarAleatorio() * 6.9) * DIA_MS,
-    );
-    var ehCritico = gerarAleatorio() < 0.62;
-    var duracaoGerada = Math.round(
-      130 + gerarAleatorio() * 150 + (ehCritico ? 25 : 0),
-    );
-    registrarIncidente(
-      inicioGerado,
-      duracaoGerada,
-      ehCritico ? "critico" : "atencao",
-      SERVIDORES[Math.floor(gerarAleatorio() * 3)],
-      RECURSOS[Math.floor(gerarAleatorio() * 4)],
-    );
-  }
-}
-// Outubro/2026 fixo: [dia, hora, duração em min, severidade, servidor, recurso]
-[
-  [5, 2, 240, "critico", "SDV", "RAM"],
-  [9, 14, 360, "critico", "AIS", "Disco"],
-  [12, 8, 120, "atencao", "SPA", "CPU"],
-  [14, 19, 180, "critico", "AIS", "Disco"],
-  [16, 3, 200, "critico", "SDV", "RAM"],
-  [19, 10, 150, "atencao", "SPA", "Swap"],
-  [21, 22, 200, "critico", "SDV", "RAM"],
-  [23, 15, 290, "critico", "AIS", "Disco"],
-  [26, 7, 190, "atencao", "SPA", "CPU"],
-  [28, 1, 260, "critico", "SDV", "RAM"],
-  [30, 20, 380, "critico", "AIS", "CPU"],
-].forEach(function (linha) {
-  registrarIncidente(
-    new Date(2026, 9, linha[0], linha[1], 30),
-    linha[2],
-    linha[3],
-    linha[4],
-    linha[5],
-  );
-});
-// Reincidência: mesmo servidor e recurso com incidente nos 14 dias anteriores (antes do filtro de severidade)
-incidentes.sort(function (a, b) {
-  return a.inicio - b.inicio;
-});
-incidentes.forEach(function (atual, posicao) {
-  for (var posicaoAnterior = 0; posicaoAnterior < posicao; posicaoAnterior++) {
-    var anterior = incidentes[posicaoAnterior];
-    if (
-      anterior.servidor === atual.servidor &&
-      anterior.recurso === atual.recurso &&
-      atual.inicio - anterior.inicio <= 14 * DIA_MS
-    ) {
-      atual.reincidente = true;
-      break;
-    }
-  }
-});
+var dashboardCarregada = false;
+var requisicaoEmAndamento = false;
+var erroAtualizacao = null;
+var quantidadeServidores = 0;
+var nomeAeroportoAtual = "Aeroporto";
 
 // ===== Utilitários =====
 function selecionarIncidentes(
@@ -146,6 +52,13 @@ function selecionarIncidentes(
         incidente.severidade === severidadeSelecionada)
     );
   });
+}
+function criarGerador(semente) {
+  var estado = semente;
+  return function () {
+    estado = (estado * 1664525 + 1013904223) % 4294967296;
+    return estado / 4294967296;
+  };
 }
 function obterJanelaPeriodo(dias, periodosAnteriores) {
   var fim = new Date(DATA_FIM.getTime() - periodosAnteriores * dias * DIA_MS);
@@ -178,9 +91,21 @@ function dividirPeriodoEmBlocos(janela, tamanhoDoBlocoEmDias) {
   return blocos;
 }
 function duracoesDe(lista) {
-  return lista.map(function (incidente) {
-    return incidente.duracaoMinutos;
-  });
+  return lista
+    .filter(function (incidente) {
+      return incidente.statusChamado === "FECHADO";
+    })
+    .map(function (incidente) {
+      return incidente.duracaoMinutos;
+    })
+    .filter(function (duracao) {
+      return Number.isFinite(duracao);
+    });
+}
+function somarDuracoes(lista) {
+  return lista.reduce(function (soma, incidente) {
+    return soma + incidente.duracaoMinutos;
+  }, 0);
 }
 function ordenar(lista) {
   return lista.slice().sort(function (a, b) {
@@ -942,13 +867,11 @@ function calcularFaixasEsperadas(dias, severidade, atual, taxaAtual) {
 
   var severidadeDasHoras = severidade === "atencao" ? "atencao" : "critico";
   var minutosPorSemana = porSemana.map(function (lista) {
-    return duracoesDe(
+    return somarDuracoes(
       lista.filter(function (incidente) {
         return incidente.severidade === severidadeDasHoras;
       }),
-    ).reduce(function (soma, valor) {
-      return soma + valor;
-    }, 0);
+    );
   });
   var esperadoMinutos = fatorDuracao * media(minutosPorSemana);
   var margemMinutos =
@@ -975,7 +898,10 @@ function calcularFaixasEsperadas(dias, severidade, atual, taxaAtual) {
     );
   }
 
-  var limites = limitesDaMediana(duracoesDe(historico), atual.total);
+  var limites = limitesDaMediana(
+    duracoesDe(historico),
+    atual.encerrados,
+  );
   var tempoMediano = limites
     ? montarFaixa(atual.mediana, limites.minimo, limites.maximo)
     : faixaSemBase();
@@ -1009,22 +935,23 @@ function calcularIndicadores(lista) {
   var criticos = lista.filter(function (i) {
     return i.severidade === "critico";
   });
+  var encerrados = lista.filter(function (i) {
+    return i.statusChamado === "FECHADO";
+  });
   return {
     total: lista.length,
+    encerrados: encerrados.length,
+    abertos: lista.length - encerrados.length,
     criticos: criticos.length,
     atencao: lista.length - criticos.length,
     mediana: mediana(duracoesDe(lista)),
     p90: percentil(duracoesDe(lista), 0.9),
-    minutosCriticos: duracoesDe(criticos).reduce(function (soma, valor) {
-      return soma + valor;
-    }, 0),
-    minutosAtencao: duracoesDe(
+    minutosCriticos: somarDuracoes(criticos),
+    minutosAtencao: somarDuracoes(
       lista.filter(function (incidente) {
         return incidente.severidade === "atencao";
       }),
-    ).reduce(function (soma, valor) {
-      return soma + valor;
-    }, 0),
+    ),
     reincidentes: lista.filter(function (i) {
       return i.reincidente;
     }).length,
@@ -1369,11 +1296,15 @@ function renderizarKpis(dias, severidade) {
         "minutos",
       ),
       detalhe:
-        "P90: " +
+        "Encerrados: " +
+        atual.encerrados +
+        " · em aberto: " +
+        atual.abertos +
+        " · P90: " +
         formatarDuracao(
           atual.p90 === null ? null : Math.round(atual.p90 / 10) * 10,
         ) +
-        ' <span class="iconeInfo" tabindex="0" aria-describedby="dicaP90">i<span class="dicaInfo" id="dicaP90" role="tooltip">9 em cada 10 incidentes são encerrados em até esse tempo. Mostra os casos mais lentos, que a mediana não vê.</span></span>',
+        ' <span class="iconeInfo" tabindex="0" aria-describedby="dicaP90">i<span class="dicaInfo" id="dicaP90" role="tooltip">9 em cada 10 incidentes encerrados são resolvidos em até esse tempo. Incidentes em aberto não entram nesta mediana.</span></span>',
     },
     {
       rotulo: rotuloHoras,
@@ -1387,7 +1318,9 @@ function renderizarKpis(dias, severidade) {
         minutosEstadoAnterior,
         "percentual",
       ),
-      detalhe: detalheHoras,
+      detalhe:
+        detalheHoras +
+        " · inclui o tempo decorrido dos incidentes em aberto",
     },
     {
       rotulo: "Incidentes reincidentes",
@@ -1402,7 +1335,10 @@ function renderizarKpis(dias, severidade) {
         "percentual",
       ),
       detalhe:
-        atual.reincidentes + " de " + atual.total + " voltaram em até 14 dias",
+        atual.reincidentes +
+        " de " +
+        atual.total +
+        " reincidiram em até 24 horas",
     },
   ];
   document.getElementById("gradeKpis").innerHTML = cartoes
@@ -1437,11 +1373,18 @@ function renderizarKpis(dias, severidade) {
     .join("");
 }
 function renderizarTudo() {
+  if (!dashboardCarregada) return;
+
   var filtros = lerFiltros();
   var janelaAtual = obterJanelaPeriodo(filtros.dias, 0);
   var janelaAnterior = obterJanelaPeriodo(filtros.dias, 1);
+  var seloServidores = document.getElementById("seloServidores");
+  seloServidores.textContent =
+    quantidadeServidores +
+    (quantidadeServidores === 1 ? " servidor" : " servidores");
   document.getElementById("subtituloPagina").textContent =
-    "Congonhas · " +
+    nomeAeroportoAtual +
+    " · " +
     formatarIntervaloDatas(janelaAtual.inicio, janelaAtual.fim) +
     " · comparado aos " +
     filtros.dias +
@@ -1454,16 +1397,154 @@ function renderizarTudo() {
   desenharGraficoDeTurnos(filtros.dias, filtros.severidade);
 }
 function renderizarTempoDesdeUltimaBusca() {
-  var horas = Math.floor(
-    Math.max(0, Date.now() - ULTIMA_BUSCA_DADOS) / (60 * 60 * 1000),
+  document
+    .querySelector(".statusAtualizacao")
+    .classList.toggle("erro", Boolean(erroAtualizacao));
+
+  if (ULTIMA_BUSCA_DADOS === null) {
+    document.getElementById("tempoAtualizacao").textContent =
+      requisicaoEmAndamento
+        ? "Carregando dados da dashboard"
+        : "Dados da dashboard indisponíveis";
+    return;
+  }
+
+  var minutos = Math.floor(
+    Math.max(0, Date.now() - ULTIMA_BUSCA_DADOS) / (60 * 1000),
   );
-  var tempo =
-    horas === 0
-      ? "menos de 1 hora"
-      : horas + (horas === 1 ? " hora" : " horas");
-  document.getElementById("tempoAtualizacao").textContent =
-    "Dashboard atualizada há " + tempo;
+  var tempo;
+  if (minutos < 1) {
+    tempo = "menos de 1 minuto";
+  } else if (minutos < 60) {
+    tempo = minutos + (minutos === 1 ? " minuto" : " minutos");
+  } else {
+    var horas = Math.floor(minutos / 60);
+    tempo = horas + (horas === 1 ? " hora" : " horas");
+  }
+
+  document.getElementById("tempoAtualizacao").textContent = erroAtualizacao
+    ? "Falha na atualização · dados de " + tempo + " atrás"
+    : "Dashboard atualizada há " + tempo;
 }
+
+function normalizarRespostaAPI(resposta) {
+  if (
+    !resposta ||
+    !Array.isArray(resposta.incidentes) ||
+    !Number.isSafeInteger(resposta.atualizadoEm) ||
+    !Number.isSafeInteger(resposta.totalServidores) ||
+    resposta.totalServidores < 0 ||
+    !Number.isSafeInteger(resposta.idAeroporto) ||
+    resposta.idAeroporto <= 0 ||
+    (resposta.nomeAeroporto !== null &&
+      typeof resposta.nomeAeroporto !== "string")
+  ) {
+    throw new Error("A API retornou dados inválidos para a dashboard.");
+  }
+
+  var dadosNormalizados = resposta.incidentes.map(function (incidente) {
+    if (
+      !incidente ||
+      !Number.isSafeInteger(incidente.dtInicio) ||
+      (incidente.dtFim !== null &&
+        (!Number.isSafeInteger(incidente.dtFim) ||
+          incidente.dtFim < incidente.dtInicio)) ||
+      !["atencao", "critico"].includes(incidente.severidade) ||
+      !["ABERTO", "FECHADO"].includes(incidente.statusChamado) ||
+      typeof incidente.reincidente !== "boolean"
+    ) {
+      throw new Error("A API retornou um incidente com formato inválido.");
+    }
+
+    if (
+      (incidente.statusChamado === "ABERTO" &&
+        incidente.dtFim !== null) ||
+      (incidente.statusChamado === "FECHADO" &&
+        incidente.dtFim === null)
+    ) {
+      throw new Error("O status e as datas do incidente são inconsistentes.");
+    }
+
+    var instanteFinal =
+      incidente.dtFim === null
+        ? resposta.atualizadoEm
+        : incidente.dtFim;
+
+    if (instanteFinal < incidente.dtInicio) {
+      throw new Error("A duração do incidente é inválida.");
+    }
+
+    return {
+      inicio: new Date(incidente.dtInicio),
+      duracaoMinutos: (instanteFinal - incidente.dtInicio) / 60000,
+      severidade: incidente.severidade,
+      statusChamado: incidente.statusChamado,
+      reincidente: incidente.reincidente
+    };
+  });
+
+  return {
+    incidentes: dadosNormalizados,
+    atualizadoEm: resposta.atualizadoEm,
+    totalServidores: resposta.totalServidores,
+    nomeAeroporto:
+      resposta.nomeAeroporto ||
+      "Aeroporto " + resposta.idAeroporto
+  };
+}
+
+async function atualizarDadosDashboard() {
+  if (requisicaoEmAndamento) return;
+  requisicaoEmAndamento = true;
+  renderizarTempoDesdeUltimaBusca();
+
+  try {
+    var resposta = await fetch("/respostaIncidentes/dados", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+    var dadosAPI = await resposta.json().catch(function () {
+      return null;
+    });
+
+    if (resposta.status === 401) {
+      throw new Error("Sessão expirada. Faça login novamente.");
+    }
+    if (resposta.status === 403) {
+      throw new Error("Você não possui acesso a estes dados.");
+    }
+    if (!resposta.ok) {
+      throw new Error(
+        dadosAPI && dadosAPI.erro
+          ? dadosAPI.erro
+          : "Não foi possível consultar os incidentes."
+      );
+    }
+
+    var dados = normalizarRespostaAPI(dadosAPI);
+    incidentes = dados.incidentes;
+    DATA_FIM = new Date(dados.atualizadoEm);
+    ULTIMA_BUSCA_DADOS = dados.atualizadoEm;
+    quantidadeServidores = dados.totalServidores;
+    nomeAeroportoAtual = dados.nomeAeroporto;
+    dashboardCarregada = true;
+    erroAtualizacao = null;
+    document.getElementById("erroDashboard").hidden = true;
+    renderizarTudo();
+  } catch (erro) {
+    erroAtualizacao = erro.message;
+    var aviso = document.getElementById("erroDashboard");
+    aviso.textContent =
+      "Não foi possível atualizar os dados da dashboard. " +
+      erro.message;
+    aviso.hidden = false;
+    console.error("Falha ao carregar dados da dashboard:", erro);
+  } finally {
+    requisicaoEmAndamento = false;
+    renderizarTempoDesdeUltimaBusca();
+  }
+}
+
 document
   .getElementById("filtroPeriodo")
   .addEventListener("change", renderizarTudo);
@@ -1472,4 +1553,5 @@ document
   .addEventListener("change", renderizarTudo);
 renderizarTempoDesdeUltimaBusca();
 setInterval(renderizarTempoDesdeUltimaBusca, 60 * 1000);
-renderizarTudo();
+setInterval(atualizarDadosDashboard, INTERVALO_ATUALIZACAO);
+atualizarDadosDashboard();

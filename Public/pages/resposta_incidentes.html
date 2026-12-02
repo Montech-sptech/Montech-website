@@ -163,7 +163,11 @@
           </label>
         </div>
         <div class="grupoStatus">
-          <span class="statusAtualizacao" role="status">
+          <span
+            class="statusAtualizacao"
+            role="status"
+            title="Atualização automática a cada 15 minutos"
+          >
             <i aria-hidden="true"></i>
             <span id="tempoAtualizacao"></span>
           </span>
@@ -173,10 +177,12 @@
       <section class="cabecalhoPagina">
         <div class="tituloPagina">
           <h1>Resposta aos incidentes</h1>
-          <span class="seloServidores">3 servidores</span>
+          <span class="seloServidores" id="seloServidores"></span>
         </div>
         <p class="subtituloPagina" id="subtituloPagina"></p>
       </section>
+
+      <div class="erroDashboard" id="erroDashboard" role="alert" hidden></div>
 
       <section class="gradeKpis" id="gradeKpis"></section>
 

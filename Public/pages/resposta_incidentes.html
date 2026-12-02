@@ -224,90 +224,51 @@
         <div class="cartaoGrafico">
           <div class="cabecalhoGrafico">
             <div>
-              <h2 class="tituloGrafico">Incidentes no período</h2>
-              <p class="descricaoGrafico" id="descricaoIncidentes"></p>
-              <p class="descricaoGrafico" id="periodosComparados"></p>
+              <h2 class="tituloGrafico">Mapa de calor de incidentes</h2>
+              <p class="descricaoGrafico" id="descricaoMapaCalor">
+                Incidentes por dia da semana e turno, separados por severidade
+              </p>
             </div>
-            <div class="grupoChips" id="chipsIncidentes"></div>
+            <div
+              class="insightsMapa"
+              id="resumoMapaCalor"
+              aria-label="Resumo de incidentes por severidade"
+            ></div>
           </div>
-          <div class="areaGrafico">
-            <canvas id="graficoIncidentes"></canvas>
+          <div class="legendaMapa">
+            <div
+              class="legendaMapaSeveridade"
+              id="legendaMapaCalor"
+              aria-label="Legenda de severidade"
+            ></div>
+            <div class="escalaIntensidadeMapa" aria-label="Intensidade total">
+              <span>Menos</span><i></i><span>Mais</span>
+            </div>
           </div>
           <div
-            class="legendaSeveridade"
-            id="legendaSeveridade"
-            aria-label="Legenda de severidade e período"
+            class="mapaCalor"
+            id="mapaCalor"
+            role="grid"
+            aria-label="Mapa de calor de incidentes por dia da semana e turno, com contagem por severidade"
           ></div>
+          <div class="detalheMapa" id="detalheMapaCalor" role="status"></div>
         </div>
 
         <div class="cartaoGrafico">
           <div class="cabecalhoGrafico">
             <div>
-              <h2 class="tituloGrafico" id="tituloTurnos">
+              <h2 class="tituloGrafico">
                 Tempo médio por turno de abertura
               </h2>
-              <p class="descricaoGrafico" id="descricaoTurnos">
+              <p class="descricaoGrafico">
                 Quando a resposta é mais lenta ou mais rápida
               </p>
             </div>
-            <div class="controlesTurnos">
-              <div
-                class="abasGrafico"
-                role="tablist"
-                aria-label="Visualização dos incidentes por turno"
-              >
-                <button
-                  type="button"
-                  id="abaTurnos"
-                  class="abaGrafico ativa"
-                  role="tab"
-                  aria-selected="true"
-                  aria-controls="painelTurnos"
-                  tabindex="0"
-                >
-                  Por turno
-                </button>
-                <button
-                  type="button"
-                  id="abaMapaCalor"
-                  class="abaGrafico"
-                  role="tab"
-                  aria-selected="false"
-                  aria-controls="painelMapaCalor"
-                  tabindex="-1"
-                >
-                  Mapa de calor
-                </button>
-              </div>
-            </div>
           </div>
-          <div
-            class="painelAba"
-            id="painelTurnos"
-            role="tabpanel"
-            aria-labelledby="abaTurnos"
-            tabindex="0"
-          >
-            <div class="areaGrafico">
-              <canvas id="graficoTurnos"></canvas>
-            </div>
-            <div class="resumoTurnos" id="resumoTurnos"></div>
+          <div class="areaGrafico">
+            <canvas id="graficoTurnos"></canvas>
           </div>
-          <div
-            class="painelAba"
-            id="painelMapaCalor"
-            role="tabpanel"
-            aria-labelledby="abaMapaCalor"
-            tabindex="0"
-            hidden
-          >
-            <div
-              class="mapaCalor"
-              id="mapaCalor"
-              role="grid"
-              aria-label="Quantidade de incidentes por dia da semana e turno de abertura"
-            ></div>
-          </div>
+          <div class="resumoTurnos" id="resumoTurnos"></div>
         </div>
       </section>
     </main>

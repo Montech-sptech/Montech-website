@@ -77,8 +77,6 @@ main {
 .gradeGraficosInferiores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
 .gradeGraficosInferiores > .cartaoGrafico { display: flex; flex-direction: column; height: 500px; }
 .gradeGraficosInferiores > .cartaoGrafico > .areaGrafico { flex: 1; height: auto; min-height: 0; }
-.gradeGraficosInferiores > .cartaoGrafico > .painelAba:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.gradeGraficosInferiores .painelAba > .areaGrafico { flex: 1; height: auto; min-height: 0; }
 .cabecalhoGrafico { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .tituloGrafico { font-size: clamp(16px, 1.2vw + 8px, 19px); font-weight: 600; }
 .descricaoGrafico { margin-top: 4px; color: var(--textoSuave); font-size: 12px; }
@@ -118,21 +116,42 @@ main {
 .resumoTurnos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; font-size: 12px; color: var(--textoSuave); text-align: center; }
 .resumoTurnos > div { min-width: 0; overflow-wrap: anywhere; }
 .resumoTurnos b { display: block; color: #fff; }
-.controlesTurnos { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.abasGrafico { display: flex; border: 1px solid var(--bordaCartao); border-radius: 8px; padding: 3px; }
-.abaGrafico { background: transparent; border: 0; border-radius: 6px; color: var(--textoSuave); padding: 6px 10px; font: 600 12px 'Inter', sans-serif; cursor: pointer; white-space: nowrap; }
-.abaGrafico.ativa { background: #141a45; color: #fff; }
-.abaGrafico:focus-visible { outline: 2px solid var(--azulClaro); outline-offset: 2px; }
-.painelAba[hidden] { display: none; }
-.mapaCalor { display: grid; flex: 1; grid-template-rows: repeat(8, minmax(0, 1fr)); gap: 6px; min-height: 0; }
-.linhaMapa { display: grid; grid-template-columns: minmax(84px, 1.15fr) repeat(4, minmax(0, 1fr)); gap: 6px; }
+.insightsMapa { display: flex; flex-wrap: wrap; gap: 6px 0; }
+.insightsMapa > div { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 12px; border-left: 1px solid var(--bordaCartao); }
+.insightsMapa span { color: var(--textoSuave); font-size: 10px; }
+.insightsMapa strong { color: #fff; font-size: 12px; font-weight: 600; }
+.legendaMapa { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; color: var(--textoSuave); font-size: 11px; }
+.legendaMapaSeveridade, .escalaIntensidadeMapa { display: flex; align-items: center; gap: 10px; }
+.legendaMapaSeveridade > span, .escalaIntensidadeMapa { display: inline-flex; align-items: center; }
+.legendaMapaSeveridade > span { gap: 5px; }
+.escalaIntensidadeMapa { gap: 6px; }
+.escalaIntensidadeMapa i { display: inline-block; width: 72px; height: 7px; border-radius: 999px; background: linear-gradient(90deg, #141a45, #3b6bff); }
+.marcadorMapaSeveridade { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.marcadorMapaSeveridade.critico { background: var(--vermelho); }
+.marcadorMapaSeveridade.atencao { background: var(--amarelo); }
+.mapaCalor { display: grid; flex: 1; grid-template-rows: auto repeat(7, minmax(0, 1fr)) auto; gap: 6px; min-height: 0; }
+.linhaMapa { display: grid; grid-template-columns: minmax(84px, 1.15fr) repeat(4, minmax(0, 1fr)) minmax(36px, 0.42fr); gap: 6px; }
 .cabecalhoMapa { color: var(--textoSuave); font-size: 11px; text-align: center; }
 .cabecalhoMapa > span { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; min-width: 0; padding: 4px 2px; }
 .cabecalhoMapa b { color: #fff; font-size: 11px; }
 .cabecalhoMapa small { font-size: 10px; }
 .rotuloLinhaMapa { display: flex; align-items: center; color: var(--textoSuave); font-size: 11px; }
-.celulaMapa { display: flex; align-items: center; justify-content: center; min-height: 46px; border: 1px solid rgba(168, 176, 211, 0.12); border-radius: 6px; background: rgba(59, 107, 255, var(--intensidade)); color: #fff; font-size: 13px; font-weight: 600; }
+.celulaMapa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 46px; padding: 4px; border: 1px solid rgba(168, 176, 211, 0.12); border-radius: 6px; background: rgba(59, 107, 255, var(--intensidade)); color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .celulaMapa.zero { background: #141a45; color: var(--textoSuave); }
+.celulaMapa.selecionada { border-color: #fff; }
+.celulaMapa:hover { filter: brightness(1.12); }
+.celulaMapa:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.totalCelulaMapa { line-height: 1; }
+.barraSeveridadeCalor { display: flex; width: 70%; height: 5px; overflow: hidden; border-radius: 999px; }
+.barraSeveridadeCalor i { display: block; height: 100%; }
+.barraSeveridadeCalor .critico { background: var(--vermelho); }
+.barraSeveridadeCalor .atencao { background: var(--amarelo); }
+.totalDiaMapa { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; }
+.totalTurnosMapa { padding-top: 6px; border-top: 1px solid var(--bordaCartao); color: #fff; font-size: 11px; font-weight: 600; text-align: center; }
+.totalTurnosMapa > span { display: flex; align-items: center; justify-content: center; }
+.totalTurnosMapa .rotuloTotalMapa { justify-content: flex-start; color: var(--textoSuave); }
+.totalGeralMapa { color: #fff; }
+.detalheMapa { min-height: 16px; margin-top: 8px; color: var(--azulClaro); font-size: 11px; }
 .gradeGraficosInferiores .celulaMapa { min-height: 0; }
 
 /* ===== Responsividade ===== */
@@ -145,18 +164,18 @@ main {
     main { gap: 18px; padding-left: 12px; padding-right: 12px; }
     .grupoFiltros, .grupoStatus { width: 100%; }
     .filtroPilula { flex: 1; justify-content: space-between; }
+    .insightsMapa > div { padding: 0 8px; }
 }
 
 @media (max-width: 520px) {
     .gradeKpis { grid-template-columns: minmax(0, 1fr); }
     .cartaoKpi, .cartaoGrafico { padding: 12px; }
     .areaGrafico { height: 260px; }
-    .cabecalhoGrafico:has(.controlesTurnos) { gap: 10px; }
-    .controlesTurnos { width: 100%; }
-    .abasGrafico { flex: 1; }
-    .abaGrafico { flex: 1; padding-left: 6px; padding-right: 6px; }
-    .linhaMapa { grid-template-columns: minmax(68px, 1.15fr) repeat(4, minmax(0, 1fr)); gap: 4px; }
+    .linhaMapa { grid-template-columns: minmax(68px, 1.15fr) repeat(4, minmax(0, 1fr)) minmax(28px, 0.42fr); gap: 4px; }
     .cabecalhoMapa b { font-size: 10px; }
     .cabecalhoMapa small { font-size: 9px; }
     .celulaMapa { min-height: 42px; }
+    .celulaMapa { padding: 3px 2px; }
+    .barraSeveridadeCalor { width: 82%; height: 4px; }
+    .escalaIntensidadeMapa i { width: 48px; }
 }

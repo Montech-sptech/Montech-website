@@ -1,400 +1,454 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MonTech | Análise Gerencial de Alertas</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MonTech | Análise Gerencial de Alertas</title>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="analise_alerta.css">
+<link rel="stylesheet" href="../css/analise_alerta.css">
 
-  <!-- Chart.js: biblioteca utilizada nos dois gráficos da dashboard -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <script src="analise_alerta.js" defer></script>
+<!-- Chart.js: biblioteca utilizada nos dois gráficos da dashboard -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script src="../js/analise_alerta.js" defer></script>
 </head>
 <body>
-  <!--
-    A sidebar não está implementada aqui.
-    Inclua o HTML da sidebar existente no projeto e carregue o CSS dela.
-    O conteúdo abaixo respeita a variável --largura-sidebar definida no CSS da sidebar.
-  -->
+<!--
+A sidebar não está implementada aqui.
+Inclua o HTML da sidebar existente no projeto e carregue o CSS dela.
+O conteúdo abaixo respeita a variável --largura-sidebar definida no CSS da sidebar.
+-->
 
-  <aside class="sidebar" id="sidebar" aria-label="Menu principal">
-      <div class="sbLogo">
-        <img class="sbLogoLonga" src="../img/logoEscuraMontech.png" alt="MonTech" />
-        <img
-          class="sbLogoCurta"
-          src="../img/logoTipo.png"
-          alt="MonTech"
-        />
-      </div>
+<aside class="sidebar" id="sidebar" aria-label="Menu principal">
+<div class="sbLogo">
+<img class="sbLogoLonga" src="../img/logoEscuraMontech.png" alt="MonTech" />
+<img
+class="sbLogoCurta"
+src="../img/logoTipo.png"
+alt="MonTech"
+/>
+</div>
 
-      <nav class="sbNav">
-        <a class="sbItem" href="#" data-cargos="Administrador,Analista">
-          <span class="sbIcone">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-              <path
-                d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
-              />
-            </svg>
-          </span>
-          <span class="sbRotulo">Dashboard</span>
-          <svg
-            class="sbSeta"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </a>
-        <a
-          class="sbItem"
-          href="gerenciamentoDeUsuarios.html"
-          data-cargos="Administrador"
-        >
-          <span class="sbIcone">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
-          </span>
-          <span class="sbRotulo">Usuários</span>
-          <svg
-            class="sbSeta"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </a>
-        <a
-          class="sbItem"
-          href="gerenciamentoDeCargos.html"
-          data-cargos="Administrador"
-        >
-          <span class="sbIcone">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path
-                d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
-              />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-          </span>
-          <span class="sbRotulo">Cargos</span>
-          <svg
-            class="sbSeta"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </a>
-        <a
-          class="sbItem"
-          href="gerenciamentoServidor.html"
-          data-cargos="Administrador,Analista"
-          data-titulo="Gerenciar Servidores"
-        >
-          <span class="sbIcone">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <ellipse cx="12" cy="5" rx="9" ry="3" />
-              <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-              <path d="M3 12a9 3 0 0 0 18 0" />
-            </svg>
-          </span>
-          <span class="sbRotulo">Servidores</span>
-          <svg
-            class="sbSeta"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </a>
-      </nav>
+<nav class="sbNav">
+<a class="sbItem" href="#" data-cargos="Administrador,Analista">
+<span class="sbIcone">
+<svg
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+<path
+d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+/>
+</svg>
+</span>
+<span class="sbRotulo">Dashboard</span>
+<svg
+class="sbSeta"
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<path d="m9 18 6-6-6-6" />
+</svg>
+</a>
+<a
+class="sbItem"
+href="gerenciamentoDeUsuarios.html"
+data-cargos="Administrador"
+>
+<span class="sbIcone">
+<svg
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+<circle cx="9" cy="7" r="4" />
+<path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+<path d="M16 3.13a4 4 0 0 1 0 7.75" />
+</svg>
+</span>
+<span class="sbRotulo">Usuários</span>
+<svg
+class="sbSeta"
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<path d="m9 18 6-6-6-6" />
+</svg>
+</a>
+<a
+class="sbItem"
+href="gerenciamentoDeCargos.html"
+data-cargos="Administrador"
+>
+<span class="sbIcone">
+<svg
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<path
+d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+/>
+<path d="m9 12 2 2 4-4" />
+</svg>
+</span>
+<span class="sbRotulo">Cargos</span>
+<svg
+class="sbSeta"
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<path d="m9 18 6-6-6-6" />
+</svg>
+</a>
+<a
+class="sbItem"
+href="gerenciamentoServidor.html"
+data-cargos="Administrador,Analista"
+data-titulo="Gerenciar Servidores"
+>
+<span class="sbIcone">
+<svg
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<ellipse cx="12" cy="5" rx="9" ry="3" />
+<path d="M3 5v14a9 3 0 0 0 18 0V5" />
+<path d="M3 12a9 3 0 0 0 18 0" />
+</svg>
+</span>
+<span class="sbRotulo">Servidores</span>
+<svg
+class="sbSeta"
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<path d="m9 18 6-6-6-6" />
+</svg>
+</a>
+</nav>
 
-      <div class="sbRodape">
-        <div class="sbRodapeFundo"></div>
-        <button class="sbSair" id="sbSair" type="button">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <path d="m16 17 5-5-5-5" />
-            <path d="M21 12H9" />
-          </svg>
-          <span class="sbRotulo">Sair</span>
-        </button>
-      </div>
-    </aside>
+<div class="sbRodape">
+<div class="sbRodapeFundo"></div>
+<button class="sbSair" id="sbSair" type="button">
+<svg
+xmlns="http://www.w3.org/2000/svg"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+stroke-width="2"
+stroke-linecap="round"
+stroke-linejoin="round"
+aria-hidden="true"
+>
+<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+<path d="m16 17 5-5-5-5" />
+<path d="M21 12H9" />
+</svg>
+<span class="sbRotulo">Sair</span>
+</button>
+</div>
+</aside>
 
-  <main class="dashboard">
-    <!-- Enquadramento inicial: filtros, período, KPIs, ranking e gráfico por componente -->
-    <div class="first-view">
-      
+<main class="dashboard">
+<!-- Enquadramento inicial: filtros, período, KPIs, ranking e gráfico por componente -->
+<div class="first-view">
 
-      <header class="page-header">
-        <div class="title-row">
-          <h1>Análise Gerencial de Alertas</h1>
-        </div>
-        <div id="filtro-and-description">
-        <p class="page-description">
-          Histórico de alertas, identificação de padrões e direcionamento de prioridades
-        </p>
-        <section class="filters-panel" aria-label="Filtros da dashboard">
-        <div class="filter-group" role="group" aria-labelledby="periodFilterLabel">
-          <span class="filter-label" id="periodFilterLabel">Período</span>
-          <div class="segmented-control" id="periodFilters">
-            <button class="segment" data-days="7" type="button">7 dias</button>
-            <button class="segment" data-days="30" type="button">30 dias</button>
-            <button class="segment" data-days="90" type="button">90 dias</button>
-            <button class="segment active" data-days="182" type="button">6 meses</button>
-          </div>
-        </div>
+<header class="page-header">
+<div class="title-row">
+<h1>Análise Gerencial de Alertas</h1>
+</div>
+<div id="filtro-and-description">
+<p class="page-description">
+Histórico de alertas, identificação de padrões e direcionamento de prioridades
+</p>
+<section class="filters-panel" aria-label="Filtros da dashboard">
+<div class="filter-group" role="group" aria-labelledby="periodFilterLabel">
+<span class="filter-label" id="periodFilterLabel">Período</span>
+<div class="segmented-control" id="periodFilters">
+<button class="segment" data-days="7" type="button">7 dias</button>
+<button class="segment" data-days="30" type="button">30 dias</button>
+<button class="segment" data-days="90" type="button">90 dias</button>
+<button class="segment active" data-days="182" type="button">6 meses</button>
+</div>
+</div>
 
-        <div class="filter-group" role="group" aria-labelledby="serverFilterLabel">
-          <span class="filter-label" id="serverFilterLabel">Servidor</span>
-          <div class="segmented-control" id="serverFilters">
-            <button class="segment active" data-server="Todos" type="button">Todos</button>
-            <button class="segment" data-server="SPA" type="button">SPA</button>
-            <button class="segment" data-server="SDV" type="button">SDV</button>
-            <button class="segment" data-server="AIS" type="button">AIS</button>
-          </div>
-        </div>
-      </section>
-      </div>
-      </header>
+<div class="filter-group" role="group" aria-labelledby="serverFilterLabel">
+<span class="filter-label" id="serverFilterLabel">Servidor</span>
+<div class="segmented-control" id="serverFilters">
+<button class="segment active" data-server="Todos" type="button">Todos</button>
+<button class="segment" data-server="SPA" type="button">SPA</button>
+<button class="segment" data-server="SDV" type="button">SDV</button>
+<button class="segment" data-server="AIS" type="button">AIS</button>
+</div>
+</div>
 
-      <section class="section-block overview-section" aria-labelledby="overviewTitle">
-        <div class="section-heading">
-          <div>
-            <h2 id="overviewTitle">Panorama do ambiente</h2>
-            <p id="overviewDescription">Total de alertas no período selecionado</p>
-          </div>
-          <div class="scope-pills">
-            <span class="scope-pill">
-              <i class="ico" data-icone="calendar" aria-hidden="true"></i>
-              <span id="overviewPeriod">—</span>
-            </span>
-            <span class="scope-pill">
-              <i class="ico" data-icone="servidor" aria-hidden="true"></i>
-              <span id="overviewServer">—</span>
-            </span>
-          </div>
-        </div>
+<div class="filter-group" role="group" aria-labelledby="categoryFilterLabel">
+<span class="filter-label" id="categoryFilterLabel">Categoria</span>
+<div class="segmented-control" id="categoryFilters">
+<button class="segment active" data-type="Todos" type="button">Todas</button>
+<button class="segment" data-type="Acompanhamento" type="button">Atenção</button>
+<button class="segment" data-type="Progressivo" type="button">Progressivo</button>
+<button class="segment" data-type="Crítico" type="button">Crítico</button>
+</div>
+</div>
+</section>
+</div>
+</header>
 
-        <div class="kpi-grid">
-          <article class="kpi-card" id="kpiComparison" data-tone="neutral">
-            <h3 id="comparisonTitle">Relação dos alertas ao período anterior</h3>
-            <div class="kpi-value-line">
-              <strong class="kpi-value" id="comparisonValue">—</strong>
-              <span class="kpi-unit" id="comparisonUnit">de variação</span>
-            </div>
-            <div class="kpi-details">
-              <div><span>Período atual</span><strong id="currentTotal">—</strong></div>
-              <div><span>Período anterior</span><strong id="previousTotal">—</strong></div>
-            </div>
-          </article>
+<section class="section-block overview-section" aria-labelledby="overviewTitle">
+<div class="section-heading">
+<!-- <div>
+<h2 id="overviewTitle">Panorama do ambiente</h2>
+<p id="overviewDescription">Total de alertas no período selecionado</p>
+</div> -->
+<!-- <div class="scope-pills">
+<span class="scope-pill">
+<i class="ico" data-icone="calendar" aria-hidden="true"></i>
+<span id="overviewPeriod">—</span>
+</span>
+<span class="scope-pill">
+<i class="ico" data-icone="servidor" aria-hidden="true"></i>
+<span id="overviewServer">—</span>
+</span>
+<span class="scope-pill">
+<i class="ico" data-icone="categoria" aria-hidden="true"></i>
+<span id="overviewCategory">—</span>
+</span>
+</div> -->
+</div>
 
-          <article class="kpi-card" id="kpiDays" data-tone="neutral">
-            <h3>Dias com alertas</h3>
-            <div class="kpi-value-line">
-              <strong class="kpi-value" id="daysWithAlerts">—</strong>
-              <span class="kpi-unit" id="daysUnit">dias</span>
-            </div>
-            <p class="kpi-trend" id="daysTrend" data-trend="none">
-              <span class="ico" id="daysTrendIcon" aria-hidden="true"></span>
-              <span id="daysTrendText">—</span>
-            </p>
-            <div class="kpi-details">
-              <div><span>Do período</span><strong id="daysPercentage">—</strong></div>
-              <div><span>No anterior</span><strong id="previousDays">—</strong></div>
-            </div>
-          </article>
+<div class="kpi-grid">
+<article class="kpi-card" id="kpiComparison" data-tone="neutral">
+<h3 id="comparisonTitle">Relação dos alertas ao período anterior</h3>
+<div class="kpi-value-line">
+<strong class="kpi-value" id="comparisonValue">—</strong>
+<span class="kpi-unit" id="comparisonUnit">de variação</span>
+</div>
+<div class="kpi-details">
+<div><span>Período atual</span><strong id="currentTotal">—</strong></div>
+<div><span>Período anterior</span><strong id="previousTotal">—</strong></div>
+</div>
+</article>
 
-          <article class="kpi-card">
-            <h3 id="leaderTitle">Servidor com mais alertas</h3>
-            <div class="leader-value">
-              <span class="server-icon" id="leaderIcon" aria-hidden="true"></span>
-              <strong id="leaderValue">—</strong>
-            </div>
-            <div class="kpi-details">
-              <div><span>Total</span><strong id="leaderTotal">—</strong></div>
-              <div><span>Atenção</span><strong class="warning-text" id="leaderWarning">—</strong></div>
-              <div><span>Crítico</span><strong class="critical-text" id="leaderCritical">—</strong></div>
-            </div>
-          </article>
+<article class="kpi-card" id="kpiDays" data-tone="neutral">
+<h3>Dias com alertas</h3>
+<div class="kpi-value-line">
+<strong class="kpi-value" id="daysWithAlerts">—</strong>
+<span class="kpi-unit" id="daysUnit">dias</span>
+</div>
+<p class="kpi-trend" id="daysTrend" data-trend="none">
+<span class="ico" id="daysTrendIcon" aria-hidden="true"></span>
+<span id="daysTrendText">—</span>
+</p>
+<div class="kpi-details">
+<div><span>Do período</span><strong id="daysPercentage">—</strong></div>
+<div><span>No anterior</span><strong id="previousDays">—</strong></div>
+</div>
+</article>
 
-          <article class="kpi-card">
-            <h3 id="mainComponentTitle">Principal componente gerador de alertas</h3>
-            <div class="main-component">
-              <strong class="kpi-name" id="mainComponentName">—</strong>
-              <span class="server-pill" id="mainComponentPill">
-                <i class="ico" data-icone="servidor" aria-hidden="true"></i>
-                <span id="mainComponentServer">—</span>
-              </span>
-            </div>
-            <div class="kpi-details">
-              <div><span>Total</span><strong id="mainComponentValue">—</strong></div>
-              <div><span>Atenção</span><strong class="warning-text" id="mainComponentWarning">—</strong></div>
-              <div><span>Crítico</span><strong class="critical-text" id="mainComponentCritical">—</strong></div>
-            </div>
-          </article>
-        </div>
-      </section>
+<article class="kpi-card">
+<h3 id="leaderTitle">Servidor com mais alertas</h3>
+<div class="leader-value">
+<span class="server-icon" id="leaderIcon" aria-hidden="true"></span>
+<strong id="leaderValue">—</strong>
+</div>
+<div class="kpi-details kpi-details-categories">
+<div><span>Total</span><strong id="leaderTotal">—</strong></div>
+<div><span>Atenção</span><strong class="warning-text" id="leaderWarning">—</strong></div>
+<div><span>Progressivo</span><strong class="progressive-text" id="leaderProgressive">—</strong></div>
+<div><span>Crítico</span><strong class="critical-text" id="leaderCritical">—</strong></div>
+</div>
+</article>
 
-      <section class="ranking-panel" aria-labelledby="rankingTitle">
-        <div class="panel-heading">
-          <h2 id="rankingTitle">Componentes com maior quantidade de alertas</h2>
-          <span class="panel-subtitle" id="rankingContext">Ranking do período selecionado</span>
-        </div>
-        <div class="ranking-grid" id="rankingList">
-          <!-- Os três primeiros componentes são inseridos pelo JavaScript. -->
-        </div>
-      </section>
+<article class="kpi-card">
+<h3 id="mainComponentTitle">Principal componente gerador de alertas</h3>
+<div class="main-component">
+<strong class="kpi-name" id="mainComponentName">—</strong>
+<span class="server-pill" id="mainComponentPill">
+<i class="ico" data-icone="servidor" aria-hidden="true"></i>
+<span id="mainComponentServer">—</span>
+</span>
+</div>
+<div class="kpi-details kpi-details-categories">
+<div><span>Total</span><strong id="mainComponentValue">—</strong></div>
+<div><span>Atenção</span><strong class="warning-text" id="mainComponentWarning">—</strong></div>
+<div><span>Progressivo</span><strong class="progressive-text" id="mainComponentProgressive">—</strong></div>
+<div><span>Crítico</span><strong class="critical-text" id="mainComponentCritical">—</strong></div>
+</div>
+</article>
+</div>
+</section>
 
-      <section class="section-block component-section" aria-labelledby="componentTitle">
-        <div class="section-heading">
-          <div>
-            <h2 id="componentTitle">Alertas por componente</h2>
-            <p id="componentDescription">—</p>
-          </div>
-          <div class="section-total">
-            <strong id="componentTotal">—</strong>
-            <span>ocorrências</span>
-          </div>
-        </div>
+<section class="ranking-panel" aria-labelledby="rankingTitle">
+<div class="panel-heading">
+<h2 id="rankingTitle">Componentes com maior quantidade de alertas</h2>
+<span class="panel-subtitle" id="rankingContext">Ranking do período selecionado</span>
+</div>
+<div class="ranking-grid" id="rankingList">
+<!-- Os três primeiros componentes são inseridos pelo JavaScript. -->
+</div>
+</section>
 
-        <div class="chart-panel component-chart-panel">
-          <div class="chart-legend">
-            <span><i class="legend-square warning"></i> Atenção <b id="warningLegend">—</b></span>
-            <span><i class="legend-square critical"></i> Crítico <b id="criticalLegend">—</b></span>
-          </div>
-          <div class="component-chart-wrap">
-            <canvas id="componentChart" aria-label="Gráfico de alertas por componente" role="img"></canvas>
-          </div>
-          <p class="chart-note">
-            Uma ocorrência registra um evento no período; não representa necessariamente um alerta ativo agora.
-          </p>
-        </div>
-      </section>
-    </div>
+<section class="section-block component-section" aria-labelledby="componentTitle">
+<div class="section-heading">
+<div>
+<h2 id="componentTitle">Alertas por componente</h2>
+<p id="componentDescription">—</p>
+</div>
+<div class="section-total">
+<strong id="componentTotal">—</strong>
+<span>ocorrências</span>
+</div>
+</div>
 
-    <!-- Abaixo do enquadramento inicial: aparece ao rolar a página -->
-    <section class="section-block history-section" aria-labelledby="historyTitle">
-      <div class="section-heading">
-        <div>
-          <h2 id="historyTitle">Evolução histórica de alertas gerados</h2>
-          <p id="historyDescription">Tendências mensais para separar crescimento persistente de episódios pontuais.</p>
-        </div>
-        <div class="scope-pills" id="historyTag">
-          <span class="scope-pill">
-            <i class="ico" data-icone="calendar" aria-hidden="true"></i>
-            <span id="historyPeriod">—</span>
-          </span>
-          <span class="scope-pill">
-            <i class="ico" data-icone="servidor" aria-hidden="true"></i>
-            <span id="historyServer">—</span>
-          </span>
-        </div>
-      </div>
+<div class="chart-panel component-chart-panel">
+<div class="chart-legend">
+<span><i class="legend-square warning"></i> Atenção <b id="warningLegend">—</b></span>
+<span><i class="legend-square progressive"></i> Progressivo <b id="progressiveLegend">—</b></span>
+<span><i class="legend-square critical"></i> Crítico <b id="criticalLegend">—</b></span>
+</div>
+<div class="component-chart-wrap">
+<canvas id="componentChart" aria-label="Gráfico de alertas por componente" role="img"></canvas>
+</div>
+<p class="chart-note">
+Uma ocorrência registra um evento no período; não representa necessariamente um alerta ativo agora.
+</p>
+</div>
+</section>
+</div>
 
-      <div class="chart-panel history-chart-panel">
-        <div class="chart-legend" id="historyLegend">
-          <span><i class="legend-line spa"></i> SPA</span>
-          <span><i class="legend-line sdv"></i> SDV</span>
-          <span><i class="legend-line ais"></i> AIS</span>
-        </div>
-        <div class="history-chart-wrap">
-          <canvas id="historyChart" aria-label="Gráfico de evolução histórica de alertas" role="img"></canvas>
-        </div>
+<!-- Abaixo do enquadramento inicial: aparece ao rolar a página -->
+<section class="section-block history-section" aria-labelledby="historyTitle">
+<div class="section-heading">
+<div>
+<h2 id="historyTitle">Evolução histórica de alertas gerados</h2>
+<p id="historyDescription">Tendências mensais para separar crescimento persistente de episódios pontuais.</p>
+</div>
+<div class="scope-pills" id="historyTag">
+<span class="scope-pill">
+<i class="ico" data-icone="calendar" aria-hidden="true"></i>
+<span id="historyPeriod">—</span>
+</span>
+<span class="scope-pill">
+<i class="ico" data-icone="servidor" aria-hidden="true"></i>
+<span id="historyServer">—</span>
+</span>
+<span class="scope-pill">
+<i class="ico" data-icone="categoria" aria-hidden="true"></i>
+<span id="historyCategory">—</span>
+</span>
+</div>
+</div>
 
-        <!-- Legenda gerada pelo JavaScript a partir dos limites configurados -->
-        <div class="limits-panel" aria-labelledby="limitsTitle">
-          <div class="limits-head">
-            <strong id="limitsTitle">Limites de alerta configurados</strong>
-            <span class="limits-context" id="limitsContext">—</span>
-          </div>
-          <p class="limits-note">
-            Percentual de uso do recurso que dispara cada nível de alerta. São limites de configuração, não médias históricas ou mensais.
-          </p>
-          <div class="limits-grid" id="limitsGrid"></div>
-        </div>
-      </div>
-    </section>
-  </main>
+<div class="chart-panel history-chart-panel">
+<div class="history-toolbar">
+<div class="chart-legend" id="historyLegend">
+<span><i class="legend-line spa"></i> SPA</span>
+<span><i class="legend-line sdv"></i> SDV</span>
+<span><i class="legend-line ais"></i> AIS</span>
+</div>
+<div class="segmented-control history-mode-control" id="historyModeFilters" role="group" aria-label="Agrupamento da evolução histórica">
+<button class="segment active" data-mode="origem" type="button">Por origem</button>
+<button class="segment" data-mode="categoria" type="button">Por categoria</button>
+</div>
+</div>
+<div class="history-chart-wrap">
+<canvas id="historyChart" aria-label="Gráfico de evolução histórica de alertas" role="img"></canvas>
+</div>
+
+<!-- Legenda gerada pelo JavaScript a partir dos limites configurados -->
+<div class="limits-panel" aria-labelledby="limitsTitle">
+<div class="limits-head">
+<strong id="limitsTitle">Limites de alerta configurados</strong>
+<span class="limits-context" id="limitsContext">—</span>
+</div>
+<p class="limits-note">
+Percentual de uso do recurso que dispara cada nível de alerta (o nível Progressivo ocorre quando o recurso já estava em Atenção e evolui para o limite Crítico). São limites de configuração, não médias históricas ou mensais.
+</p>
+<div class="limits-grid" id="limitsGrid"></div>
+</div>
+</div>
+</section>
+
+<section class="section-block occurrences-section" aria-labelledby="occurrencesTitle">
+<div class="section-heading">
+<div>
+<h2 id="occurrencesTitle">Detalhamento recente das ocorrências</h2>
+<p id="occurrencesDescription">Transições de leitura que originaram alertas de Atenção, Progressivo e Crítico</p>
+</div>
+<span class="panel-subtitle" id="occurrencesCount">—</span>
+</div>
+
+<div class="chart-panel occurrences-panel">
+<div class="occurrences-table-wrap">
+<table class="occurrences-table">
+<thead>
+<tr>
+<th>Data</th>
+<th>Servidor</th>
+<th>Componente</th>
+<th>Transição de uso</th>
+<th>Limites</th>
+<th>Classificação</th>
+</tr>
+</thead>
+<tbody id="occurrencesBody"></tbody>
+</table>
+</div>
+</div>
+</section>
+</main>
 </body>
 </html>

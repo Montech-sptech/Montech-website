@@ -57,6 +57,7 @@ DB_USER=montech
 DB_PASSWORD=sua_senha_aqui
 
 # Aplicação
+WEB_PORT=80
 APP_PORT=8080
 APP_HOST=IP_PUBLICO_DA_VM
 ```

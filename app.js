@@ -25,6 +25,7 @@ var gerServidoresRouter = require("./src/routes/gerServidores");
 var diagnosticoTecnicoRouter = require("./src/routes/diagnosticoTecnico");
 var session = require("express-session");
 var incidenteRouter = require("./src/routes/incidentes");
+var monitoramentoContinuoRouter = require("./src/routes/monitoramentoContinuo");
 var dashFinanceiraRouter = require("./src/routes/dashFinanceiraRoutes");
 
 app.use(express.json());
@@ -59,6 +60,8 @@ app.use("/relatorios", relatorioRouter);
 app.use("/servidores", servidoresRouter);
 app.use("/cargos", cargoRouter);
 app.use("/gerServidores", gerServidoresRouter);
+app.use("/incidentes", incidenteRouter);
+app.use("/monitoramentoContinuo", monitoramentoContinuoRouter);
 app.use("/diagnosticoTecnico", diagnosticoTecnicoRouter);
 app.use("/dashFinanceira", dashFinanceiraRouter);
 // app.use("/incidentes", incidenteRouter);

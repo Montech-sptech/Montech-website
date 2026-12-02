@@ -4,6 +4,9 @@ var DATA_FIM = new Date();
 var ULTIMA_BUSCA_DADOS = null;
 var SEMANAS_DE_HISTORICO = 8;
 var INTERVALO_ATUALIZACAO = 15 * 60 * 1000;
+var TEMPO_LIMITE_CONSULTA = 60 * 1000;
+var MENSAGEM_SERVICO_INDISPONIVEL =
+  "O serviço de dados está temporariamente indisponível. Verifique a conexão e tente novamente.";
 var celulaMapaSelecionada = null;
 var COR_AZUL = "#4fa3ff",
   COR_AZUL_FORTE = "#0b48ff",
@@ -1404,8 +1407,10 @@ function renderizarTempoDesdeUltimaBusca() {
   if (ULTIMA_BUSCA_DADOS === null) {
     document.getElementById("tempoAtualizacao").textContent =
       requisicaoEmAndamento
-        ? "Carregando dados da dashboard"
-        : "Dados da dashboard indisponíveis";
+        ? "Carregando dados..."
+        : erroAtualizacao
+          ? "Falha ao carregar dados"
+          : "Aguardando carregamento";
     return;
   }
 
@@ -1423,8 +1428,34 @@ function renderizarTempoDesdeUltimaBusca() {
   }
 
   document.getElementById("tempoAtualizacao").textContent = erroAtualizacao
-    ? "Falha na atualização · dados de " + tempo + " atrás"
-    : "Dashboard atualizada há " + tempo;
+    ? "Falha ao atualizar · dados de " + tempo + " atrás"
+    : requisicaoEmAndamento
+      ? "Atualizando dados · última atualização há " + tempo
+      : "Dashboard atualizada há " + tempo;
+}
+
+function criarErroDashboard(tipo) {
+  var erro = new Error(tipo);
+  erro.tipoDashboard = tipo;
+  return erro;
+}
+
+function mostrarEstadoNosGraficos(mensagem, erro) {
+  document.querySelectorAll(".cartaoGrafico").forEach(function (cartao) {
+    var estadoGrafico = cartao.querySelector(
+      ".mensagemGraficoIndisponivel",
+    );
+    if (!estadoGrafico) return;
+
+    estadoGrafico.textContent = mensagem || "";
+    estadoGrafico.hidden = !mensagem;
+    cartao.classList.toggle("indisponivel", Boolean(mensagem));
+    cartao.classList.toggle(
+      "falhaDados",
+      Boolean(mensagem) && Boolean(erro),
+    );
+  });
+  document.getElementById("gradeKpis").hidden = !dashboardCarregada;
 }
 
 function normalizarRespostaAPI(resposta) {
@@ -1439,7 +1470,7 @@ function normalizarRespostaAPI(resposta) {
     (resposta.nomeAeroporto !== null &&
       typeof resposta.nomeAeroporto !== "string")
   ) {
-    throw new Error("A API retornou dados inválidos para a dashboard.");
+    throw criarErroDashboard("dados");
   }
 
   var dadosNormalizados = resposta.incidentes.map(function (incidente) {
@@ -1453,7 +1484,7 @@ function normalizarRespostaAPI(resposta) {
       !["ABERTO", "FECHADO"].includes(incidente.statusChamado) ||
       typeof incidente.reincidente !== "boolean"
     ) {
-      throw new Error("A API retornou um incidente com formato inválido.");
+      throw criarErroDashboard("dados");
     }
 
     if (
@@ -1462,7 +1493,7 @@ function normalizarRespostaAPI(resposta) {
       (incidente.statusChamado === "FECHADO" &&
         incidente.dtFim === null)
     ) {
-      throw new Error("O status e as datas do incidente são inconsistentes.");
+      throw criarErroDashboard("dados");
     }
 
     var instanteFinal =
@@ -1471,7 +1502,7 @@ function normalizarRespostaAPI(resposta) {
         : incidente.dtFim;
 
     if (instanteFinal < incidente.dtInicio) {
-      throw new Error("A duração do incidente é inválida.");
+      throw criarErroDashboard("dados");
     }
 
     return {
@@ -1496,29 +1527,48 @@ function normalizarRespostaAPI(resposta) {
 async function atualizarDadosDashboard() {
   if (requisicaoEmAndamento) return;
   requisicaoEmAndamento = true;
+  var carregamento = document.getElementById("carregandoDashboard");
+  var aviso = document.getElementById("erroDashboard");
+  var mensagemErro = document.getElementById("mensagemErroDashboard");
+  var botaoTentarNovamente = document.getElementById(
+    "tentarNovamenteDashboard",
+  );
+  var controlador = new AbortController();
+  var temporizador = setTimeout(function () {
+    controlador.abort();
+  }, TEMPO_LIMITE_CONSULTA);
+
+  erroAtualizacao = null;
+  aviso.hidden = true;
+  carregamento.hidden = dashboardCarregada;
+  if (!dashboardCarregada) {
+    mostrarEstadoNosGraficos("Carregando os dados da dashboard...", false);
+  }
+  botaoTentarNovamente.disabled = true;
+  document.getElementById("dashboardPrincipal").setAttribute(
+    "aria-busy",
+    "true",
+  );
   renderizarTempoDesdeUltimaBusca();
 
   try {
     var resposta = await fetch("/respostaIncidentes/dados", {
       credentials: "same-origin",
-      cache: "no-store"
+      cache: "no-store",
+      signal: controlador.signal
     });
     var dadosAPI = await resposta.json().catch(function () {
       return null;
     });
 
     if (resposta.status === 401) {
-      throw new Error("Sessão expirada. Faça login novamente.");
+      throw criarErroDashboard("sessao");
     }
     if (resposta.status === 403) {
-      throw new Error("Você não possui acesso a estes dados.");
+      throw criarErroDashboard("acesso");
     }
     if (!resposta.ok) {
-      throw new Error(
-        dadosAPI && dadosAPI.erro
-          ? dadosAPI.erro
-          : "Não foi possível consultar os incidentes."
-      );
+      throw criarErroDashboard("servico");
     }
 
     var dados = normalizarRespostaAPI(dadosAPI);
@@ -1529,18 +1579,45 @@ async function atualizarDadosDashboard() {
     nomeAeroportoAtual = dados.nomeAeroporto;
     dashboardCarregada = true;
     erroAtualizacao = null;
-    document.getElementById("erroDashboard").hidden = true;
+    carregamento.hidden = true;
+    aviso.hidden = true;
+    mostrarEstadoNosGraficos(null, false);
     renderizarTudo();
   } catch (erro) {
-    erroAtualizacao = erro.message;
-    var aviso = document.getElementById("erroDashboard");
-    aviso.textContent =
-      "Não foi possível atualizar os dados da dashboard. " +
-      erro.message;
+    erroAtualizacao = erro.tipoDashboard || erro.name;
+    var acao = dashboardCarregada ? "atualizar" : "carregar";
+    var mensagem;
+
+    if (erro.tipoDashboard === "sessao") {
+      mensagem = "Sua sessão expirou. Entre novamente para ver os dados.";
+    } else if (erro.tipoDashboard === "acesso") {
+      mensagem = "Você não tem permissão para visualizar estes dados.";
+    } else if (erro.tipoDashboard === "dados") {
+      mensagem =
+        "Os dados recebidos não puderam ser processados. Tente novamente.";
+    } else {
+      mensagem = MENSAGEM_SERVICO_INDISPONIVEL;
+    }
+
+    mensagemErro.textContent =
+      mensagem +
+      (dashboardCarregada
+        ? " Os dados da última atualização continuam exibidos."
+        : "");
+    if (!dashboardCarregada) {
+      mostrarEstadoNosGraficos(mensagem, true);
+    }
+    carregamento.hidden = true;
     aviso.hidden = false;
-    console.error("Falha ao carregar dados da dashboard:", erro);
+    console.error("Falha ao " + acao + " dados da dashboard:", erro.name);
   } finally {
+    clearTimeout(temporizador);
     requisicaoEmAndamento = false;
+    botaoTentarNovamente.disabled = false;
+    document.getElementById("dashboardPrincipal").setAttribute(
+      "aria-busy",
+      "false",
+    );
     renderizarTempoDesdeUltimaBusca();
   }
 }
@@ -1551,7 +1628,9 @@ document
 document
   .getElementById("filtroSeveridade")
   .addEventListener("change", renderizarTudo);
-renderizarTempoDesdeUltimaBusca();
+document
+  .getElementById("tentarNovamenteDashboard")
+  .addEventListener("click", atualizarDadosDashboard);
 setInterval(renderizarTempoDesdeUltimaBusca, 60 * 1000);
 setInterval(atualizarDadosDashboard, INTERVALO_ATUALIZACAO);
 atualizarDadosDashboard();

@@ -142,7 +142,7 @@
       </div>
     </aside>
 
-    <main>
+    <main id="dashboardPrincipal" aria-busy="true">
       <div class="barraFiltros">
         <div class="grupoFiltros">
           <label class="filtroPilula"
@@ -182,7 +182,20 @@
         <p class="subtituloPagina" id="subtituloPagina"></p>
       </section>
 
-      <div class="erroDashboard" id="erroDashboard" role="alert" hidden></div>
+      <div
+        class="carregandoDashboard"
+        id="carregandoDashboard"
+        role="status"
+        aria-live="polite"
+      >
+        Carregando os dados da dashboard...
+      </div>
+      <div class="erroDashboard" id="erroDashboard" role="alert" hidden>
+        <span id="mensagemErroDashboard"></span>
+        <button id="tentarNovamenteDashboard" type="button">
+          Tentar novamente
+        </button>
+      </div>
 
       <section class="gradeKpis" id="gradeKpis"></section>
 
@@ -197,6 +210,7 @@
           </div>
           <span class="seloEstado" id="seloControle"></span>
         </div>
+        <div class="mensagemGraficoIndisponivel" hidden></div>
         <div class="areaGrafico"><canvas id="graficoControle"></canvas></div>
         <div class="legendaGrafico">
           <span>
@@ -241,6 +255,7 @@
               aria-label="Resumo de incidentes por severidade"
             ></div>
           </div>
+          <div class="mensagemGraficoIndisponivel" hidden></div>
           <div class="legendaMapa">
             <div
               class="legendaMapaSeveridade"
@@ -271,6 +286,7 @@
               </p>
             </div>
           </div>
+          <div class="mensagemGraficoIndisponivel" hidden></div>
           <div class="areaGrafico">
             <canvas id="graficoTurnos"></canvas>
           </div>

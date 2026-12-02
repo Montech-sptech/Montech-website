@@ -47,12 +47,26 @@ main {
 .tituloPagina h1 { font-size: clamp(20px, 2vw, 26px); }
 .seloServidores { background: #141a45; border: 1px solid var(--bordaCartao); border-radius: 6px; padding: 2px 8px; font-size: 11px; color: var(--textoSuave); }
 .subtituloPagina { color: var(--textoSuave); font-size: 12px; margin-top: 6px; }
-.erroDashboard { padding: 10px 12px; border: 1px solid rgba(255, 107, 107, 0.6); border-radius: 8px; background: rgba(255, 107, 107, 0.1); color: #ffb3b3; font-size: 12px; }
+.carregandoDashboard { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--bordaCartao); border-radius: 8px; background: var(--fundoCartao); color: var(--textoSuave); font-size: 12px; }
+.carregandoDashboard::before { width: 14px; height: 14px; border: 2px solid rgba(79, 163, 255, 0.25); border-top-color: var(--azulClaro); border-radius: 50%; content: ""; animation: girarIndicador 0.8s linear infinite; }
+.carregandoDashboard[hidden] { display: none; }
+.erroDashboard { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid rgba(255, 107, 107, 0.6); border-radius: 8px; background: rgba(255, 107, 107, 0.1); color: #ffb3b3; font-size: 12px; }
+.erroDashboard span { flex: 1 1 240px; }
 .erroDashboard[hidden] { display: none; }
+.erroDashboard button { flex: 0 0 auto; padding: 6px 10px; border: 1px solid rgba(255, 179, 179, 0.45); border-radius: 6px; background: rgba(255, 107, 107, 0.12); color: #fff; font: inherit; cursor: pointer; }
+.erroDashboard button:hover, .erroDashboard button:focus-visible { background: rgba(255, 107, 107, 0.25); outline: 2px solid #ffb3b3; outline-offset: 2px; }
+@keyframes girarIndicador { to { transform: rotate(360deg); } }
 
 /* ===== KPIs ===== */
 .gradeKpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.gradeKpis[hidden] { display: none; }
 .cartaoKpi, .cartaoGrafico { background: var(--fundoCartao); border: 1px solid var(--bordaCartao); border-radius: 10px; padding: 16px; min-width: 0; }
+.cartaoGrafico.falhaDados { border-color: rgba(255, 107, 107, 0.8); }
+.cartaoGrafico.indisponivel { display: flex; flex-direction: column; min-height: 300px; }
+.cartaoGrafico.indisponivel > :not(.cabecalhoGrafico):not(.mensagemGraficoIndisponivel) { display: none !important; }
+.mensagemGraficoIndisponivel { display: flex; align-items: center; justify-content: center; min-height: 220px; padding: 20px; color: var(--textoSuave); font-size: 13px; line-height: 1.5; text-align: center; }
+.cartaoGrafico.falhaDados .mensagemGraficoIndisponivel { color: var(--vermelho); }
+.mensagemGraficoIndisponivel[hidden] { display: none !important; }
 .cartaoGrafico.foraDoPadrao { border-color: rgba(255, 107, 107, 0.8); }
 .kpiRotulo { color: var(--textoSuave); font-size: 12px; }
 .kpiValor { font-size: clamp(24px, 2.4vw, 32px); font-weight: 700; margin: 8px 0 6px; }
@@ -79,6 +93,8 @@ main {
 /* ===== Gráficos ===== */
 .gradeGraficosInferiores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
 .gradeGraficosInferiores > .cartaoGrafico { display: flex; flex-direction: column; height: 500px; }
+.gradeGraficosInferiores > .cartaoGrafico.indisponivel { height: 500px; }
+.gradeGraficosInferiores .mensagemGraficoIndisponivel { flex: 1; }
 .gradeGraficosInferiores > .cartaoGrafico > .areaGrafico { flex: 1; height: auto; min-height: 0; }
 .cabecalhoGrafico { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .tituloGrafico { font-size: clamp(16px, 1.2vw + 8px, 19px); font-weight: 600; }

@@ -52,7 +52,6 @@ body { margin: 0; background: #080c26; font-family: 'Inter', system-ui, sans-ser
 .mg button { font: inherit; color: var(--tx); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
 .mg button { transition: border-color 0.2s ease, background-color 0.2s ease; }
 .mg button:hover { border-color: #3b49a0; }
-.mg .jira:hover { border-color: #3b49a0; }
 .mg button[aria-pressed="true"] { color: var(--ac); border-color: var(--ac); background: color-mix(in srgb, var(--ac) 12%, transparent); }
 .mg button:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
 .mg .btns { display: flex; gap: 6px; align-items: center; }
@@ -119,7 +118,6 @@ body { margin: 0; background: #080c26; font-family: 'Inter', system-ui, sans-ser
 .mg .pt tr.crit td:nth-child(2) { font-weight: 700; }
 .mg .hm { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 24px; margin-bottom: 10px; }
 .mg .hm .m { margin: 3px 0; }
-.mg .jira { color: var(--ac); border-color: var(--ac); padding: 2px 10px; }
 
 @media (max-width: 1180px) { :root { --largura-sidebar: 84px; } }
 @media (max-width: 650px) { :root { --largura-sidebar: 68px; } }

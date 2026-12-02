@@ -387,9 +387,9 @@ function atualizarAlertas(geradoEm) {
 
     document.getElementById("al").innerHTML = alertas.length
         ? alertas.map(function (a) {
-            return '<tr><td><b class="' + a.c + '">' + a.g + '</b></td><td>' + a.s + '</td><td>' + a.m + '</td><td>' + a.v + '</td><td>' + a.h + '</td><td><button type="button" class="jira">Ver no Jira ↗</button></td></tr>';
+            return '<tr><td><b class="' + a.c + '">' + a.g + '</b></td><td>' + a.s + '</td><td>' + a.m + '</td><td>' + a.v + '</td><td>' + a.h + '</td></tr>';
         }).join("")
-        : '<tr><td colspan="6" class="mu">Nenhum alerta ativo no momento.</td></tr>';
+        : '<tr><td colspan="5" class="mu">Nenhum alerta ativo no momento.</td></tr>';
 }
 
 function atualizarDetalheAoVivo() {

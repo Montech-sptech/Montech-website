@@ -1,4 +1,5 @@
 var s3connect = require("../database/S3connect");
+var database = require("../database/config");
 
 async function buscarDashboardFinanceira(idEmpresa, idAeroporto) {
   var objetos = await s3connect.listarObjetosFinanceiros(idEmpresa, idAeroporto);
@@ -25,7 +26,20 @@ async function buscarRelatorioFinanceiro(idEmpresa, idAeroporto, periodo) {
   };
 }
 
+async function atualizarOrcamentoMensal(idEmpresa, idAeroporto, orcamentoMensalBrl) {
+  var instrucaoSql = `
+    UPDATE aeroporto
+    SET gastoVariavelPretendido = ${Number(orcamentoMensalBrl).toFixed(2)}
+    WHERE idAeroporto = ${Number(idAeroporto)}
+      AND fkEmpresa = ${Number(idEmpresa)};
+  `;
+
+  console.log("Executando a instrução SQL: \n" + instrucaoSql);
+  return database.executar(instrucaoSql);
+}
+
 module.exports = {
   buscarDashboardFinanceira,
   buscarRelatorioFinanceiro,
+  atualizarOrcamentoMensal,
 };

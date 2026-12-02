@@ -12,9 +12,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
     <link rel="stylesheet" href="../css/dashFinanceira.css" />
+    <link rel="stylesheet" href="../css/spinner.css" />
     <link rel="stylesheet" href="../css/sidebar.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+    <script src="../js/spinner.js" defer></script>
+    <script src="../js/dashFinanceiraRelatorios.js" defer></script>
+    <script src="../js/dashFinanceiraOrcamento.js" defer></script>
     <script src="../js/dashFinanceira.js" defer></script>
     <script src="../js/sidebar.js" defer></script>
   </head>
@@ -92,7 +96,7 @@
           </button>
         </div>
       </aside>
-    <main class="mg" id="billing-dashboard">
+    <main class="mg dashboard-loading" id="billing-dashboard">
         <div id="error-banner" role="alert" hidden></div>
       <header id="topbar">
         <div id="topbar-heading">
@@ -103,18 +107,25 @@
         </div>
         <div id="topbar-controls">
           <label class="field" id="budget-field">
-            <span class="label">Orçamento mensal</span>
+           <span class="label">Orçamento mensal</span>
             <span class="value"
               >R$
                <input
                 id="budget-input"
                 type="number"
                 min="1"
-                step="100"
+                step="0.01"
                 value="50000"
-                aria-label="Orçamento mensal"
-                readonly
-            /></span>
+                 aria-label="Orçamento mensal"
+                 readonly
+            />
+              <button class="btn-edit-budget" id="btn-edit-budget" type="button" aria-label="Editar orçamento mensal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                </svg>
+              </button></span
+            >
           </label>
           <div id="topbar-actions">
             <button class="btn" id="btn-download-report" type="button">
@@ -126,6 +137,13 @@
           </div>
         </div>
       </header>
+
+      <section class="loading-state" id="loading-state" aria-live="polite" aria-label="Carregamento da dashboard">
+        <div class="loading-card">
+          <div class="spinner-simples" aria-hidden="true"></div>
+          <p class="loading-texto">buscando dados</p>
+        </div>
+      </section>
 
       <section id="kpi-grid" aria-label="Indicadores">
         <article class="card kpi" id="kpi-spent">
@@ -146,7 +164,7 @@
         </article>
         <article class="card kpi" id="kpi-variation">
           <span class="label"
-            >Variação do custo dos serviços vs. mês anterior</span
+            >Variação prevista de custo em relação ao mês anterior</span
           >
           <span class="kpi-value" id="kpi-variation-value">—</span>
           <div class="kpi-foot">
@@ -162,7 +180,7 @@
           <span class="kpi-value" id="kpi-daily-value">—</span>
           <div class="kpi-foot">
             <span class="chip" id="kpi-daily-chip">—</span
-            ><span id="kpi-daily-note"></span>
+            ><span id="kpi-daily-note">em comparação ao mês anterior: — / dia</span>
           </div>
         </article>
       </section>
@@ -218,6 +236,34 @@
           </button>
         </div>
         <ul id="history-list"></ul>
+      </div>
+    </div>
+
+    <div
+      id="budget-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="budget-title"
+    >
+      <div id="budget-dialog">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="budget-title">Atualizar orçamento mensal</h2>
+            <p class="subtitle">Defina o valor que será salvo no banco de dados</p>
+            <p class="budget-warning">O novo valor será refletido na dashboard nas próximas 6 horas.</p>
+          </div>
+          <button id="budget-close" type="button" aria-label="Fechar">×</button>
+        </div>
+
+        <label class="budget-modal-field" for="budget-modal-input">
+          <span class="label">Novo orçamento (R$)</span>
+          <input id="budget-modal-input" type="number" min="1" step="0.01" />
+        </label>
+
+        <div id="budget-modal-actions">
+          <button class="btn" id="budget-cancel" type="button">Cancelar</button>
+          <button class="btn primary" id="budget-save" type="button">Salvar</button>
+        </div>
       </div>
     </div>
 

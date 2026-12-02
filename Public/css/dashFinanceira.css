@@ -134,6 +134,37 @@ body {
   font-size: 15px;
   font-weight: 700;
 }
+#budget-field .value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.btn-edit-budget {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 6px;
+  border: 1px solid rgba(201, 204, 245, 0.45);
+  border-radius: 8px;
+  background: var(--surface-solid);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    background 0.15s;
+}
+.btn-edit-budget svg {
+  width: 14px;
+  height: 14px;
+}
+.btn-edit-budget:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--surface-2);
+}
 #budget-input {
   width: 90px;
   -moz-appearance: textfield;
@@ -190,6 +221,12 @@ body {
   border-color: var(--blue);
   color: var(--blue);
   background: var(--surface-2);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn-click-anim {
+  animation: cliqueSuaveBtn 0.2s ease;
 }
 .btn.primary {
   background: transparent;
@@ -494,6 +531,83 @@ body {
   font-size: 24px;
   cursor: pointer;
   line-height: 1;
+}
+
+/* modal de edição do orçamento */
+#budget-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 5, 22, 0.78);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 55;
+}
+#budget-modal.open {
+  display: flex;
+}
+#budget-dialog {
+  width: 100%;
+  max-width: 460px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px 24px;
+}
+#budget-close {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 24px;
+  cursor: pointer;
+  line-height: 1;
+}
+#budget-close:hover {
+  color: var(--text);
+}
+.budget-modal-field {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.budget-warning {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--amber);
+}
+#budget-modal-input {
+  min-height: 42px;
+  background: rgba(139, 141, 255, 0.06);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 12px;
+  color: var(--text);
+  font-size: 16px;
+  outline: none;
+}
+#budget-modal-input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-soft);
+}
+#budget-modal-actions {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@keyframes cliqueSuaveBtn {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.97);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 @media (max-width: 1000px) {

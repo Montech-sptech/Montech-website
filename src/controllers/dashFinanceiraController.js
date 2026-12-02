@@ -87,7 +87,52 @@ function baixarRelatorio(req, res) {
     });
 }
 
+function atualizarOrcamento(req, res) {
+  var idEmpresa = req.params.idEmpresa;
+  var idAeroporto = req.params.idAeroporto;
+  var orcamentoMensalBrl = req.body.orcamentoMensalBrl;
+
+  if (!idEmpresa) {
+    console.log("Erro: idEmpresa nao informado.");
+    res.status(400).send("O idEmpresa nao foi informado.");
+    return;
+  }
+
+  if (!idAeroporto) {
+    console.log("Erro: idAeroporto nao informado.");
+    res.status(400).send("O idAeroporto nao foi informado.");
+    return;
+  }
+
+  var valorNumerico = Number(orcamentoMensalBrl);
+  if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) {
+    console.log("Erro: orcamentoMensalBrl invalido.");
+    res.status(400).send("O orcamentoMensalBrl deve ser um numero maior que zero.");
+    return;
+  }
+
+  dashFinanceiraModel
+    .atualizarOrcamentoMensal(idEmpresa, idAeroporto, valorNumerico)
+    .then(function (resultado) {
+      if (!resultado || !resultado.affectedRows) {
+        console.log("Erro: Aeroporto nao encontrado para a empresa informada.");
+        res.status(404).send("Aeroporto nao encontrado para a empresa informada.");
+        return;
+      }
+
+      res.status(200).json({
+        mensagem: "Orcamento atualizado com sucesso.",
+        orcamentoMensalBrl: Number(valorNumerico.toFixed(2)),
+      });
+    })
+    .catch(function (erro) {
+      console.log("Erro ao atualizar orcamento financeiro:", erro);
+      res.status(500).send(erro.message || erro.sqlMessage || "Erro interno do servidor.");
+    });
+}
+
 module.exports = {
   buscarDados,
   baixarRelatorio,
+  atualizarOrcamento,
 };

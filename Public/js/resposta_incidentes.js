@@ -1,8 +1,13 @@
 // ===== Constantes =====
 var DIA_MS = 86400000;
-var DATA_FIM = new Date(2026, 9, 31, 23, 59, 59);
-var TOTAL_SEMANAS = 52;
-var SEMANAS_DE_HISTORICO = 12;
+var DATA_FIM = new Date();
+var ULTIMA_BUSCA_DADOS = null;
+var SEMANAS_DE_HISTORICO = 8;
+var INTERVALO_ATUALIZACAO = 15 * 60 * 1000;
+var TEMPO_LIMITE_CONSULTA = 60 * 1000;
+var MENSAGEM_SERVICO_INDISPONIVEL =
+  "O serviço de dados está temporariamente indisponível. Verifique a conexão e tente novamente.";
+var celulaMapaSelecionada = null;
 var COR_AZUL = "#4fa3ff",
   COR_AZUL_FORTE = "#0b48ff",
   COR_VERDE = "#60d98d",
@@ -20,144 +25,30 @@ var pluginAlinharResumoTurnos = {
     resumo.style.width = grafico.chartArea.width + "px";
   },
 };
-var SERVIDORES = ["AIS", "SDV", "SPA"];
-var RECURSOS = ["CPU", "RAM", "Disco", "Swap"];
 var TURNOS = [
   { nome: "Madrugada", faixa: "00h–06h" },
   { nome: "Manhã", faixa: "06h–12h" },
   { nome: "Tarde", faixa: "12h–18h" },
   { nome: "Noite", faixa: "18h–24h" },
 ];
-var NOMES_DOS_MESES = [
-  "jan",
-  "fev",
-  "mar",
-  "abr",
-  "mai",
-  "jun",
-  "jul",
-  "ago",
-  "set",
-  "out",
-  "nov",
-  "dez",
-];
-var abaAtiva = "turnos";
 
-// ===== Dados mockados (quando houver API, só o array "incidentes" é substituído) =====
-function criarGerador(semente) {
-  var estado = semente;
-  return function () {
-    estado = (estado * 1664525 + 1013904223) % 4294967296;
-    return estado / 4294967296;
-  };
-}
-function indiceDaSemana(dataInicio) {
-  return Math.floor((DATA_FIM.getTime() - dataInicio.getTime()) / (7 * DIA_MS));
-}
+// Incidentes validados recebidos da API autenticada.
 var incidentes = [];
-function registrarIncidente(
-  inicio,
-  duracaoMinutos,
-  severidade,
-  servidor,
-  recurso,
-) {
-  incidentes.push({
-    inicio: inicio,
-    duracaoMinutos: duracaoMinutos,
-    severidade: severidade,
-    servidor: servidor,
-    recurso: recurso,
-    reincidente: false,
-    indiceSemana: indiceDaSemana(inicio),
-  });
-}
-var gerarAleatorio = criarGerador(20261031);
-var quantidadeFixaDoPeriodoAnterior = { 4: 2, 5: 1, 6: 2, 7: 1 }; // set/26 fecha com 6 incidentes
-for (var indiceGerado = TOTAL_SEMANAS - 1; indiceGerado >= 4; indiceGerado--) {
-  var sorteioDeQuantidade = gerarAleatorio();
-  var quantidadeNaSemana =
-    quantidadeFixaDoPeriodoAnterior[indiceGerado] !== undefined
-      ? quantidadeFixaDoPeriodoAnterior[indiceGerado]
-      : sorteioDeQuantidade < 0.12
-        ? 0
-        : sorteioDeQuantidade < 0.5
-          ? 1
-          : sorteioDeQuantidade < 0.85
-            ? 2
-            : 3;
-  for (
-    var numeroDoIncidente = 0;
-    numeroDoIncidente < quantidadeNaSemana;
-    numeroDoIncidente++
-  ) {
-    var inicioGerado = new Date(
-      DATA_FIM.getTime() - (indiceGerado * 7 + gerarAleatorio() * 6.9) * DIA_MS,
-    );
-    var ehCritico = gerarAleatorio() < 0.62;
-    var duracaoGerada = Math.round(
-      130 + gerarAleatorio() * 150 + (ehCritico ? 25 : 0),
-    );
-    registrarIncidente(
-      inicioGerado,
-      duracaoGerada,
-      ehCritico ? "critico" : "atencao",
-      SERVIDORES[Math.floor(gerarAleatorio() * 3)],
-      RECURSOS[Math.floor(gerarAleatorio() * 4)],
-    );
-  }
-}
-// Outubro/2026 fixo: [dia, hora, duração em min, severidade, servidor, recurso]
-[
-  [5, 2, 240, "critico", "SDV", "RAM"],
-  [9, 14, 360, "critico", "AIS", "Disco"],
-  [12, 8, 120, "atencao", "SPA", "CPU"],
-  [14, 19, 180, "critico", "AIS", "Disco"],
-  [16, 3, 200, "critico", "SDV", "RAM"],
-  [19, 10, 150, "atencao", "SPA", "Swap"],
-  [21, 22, 200, "critico", "SDV", "RAM"],
-  [23, 15, 290, "critico", "AIS", "Disco"],
-  [26, 7, 190, "atencao", "SPA", "CPU"],
-  [28, 1, 260, "critico", "SDV", "RAM"],
-  [30, 20, 380, "critico", "AIS", "CPU"],
-].forEach(function (linha) {
-  registrarIncidente(
-    new Date(2026, 9, linha[0], linha[1], 30),
-    linha[2],
-    linha[3],
-    linha[4],
-    linha[5],
-  );
-});
-// Reincidência: mesmo servidor e recurso com incidente nos 14 dias anteriores (antes do filtro de severidade)
-incidentes.sort(function (a, b) {
-  return a.inicio - b.inicio;
-});
-incidentes.forEach(function (atual, posicao) {
-  for (var posicaoAnterior = 0; posicaoAnterior < posicao; posicaoAnterior++) {
-    var anterior = incidentes[posicaoAnterior];
-    if (
-      anterior.servidor === atual.servidor &&
-      anterior.recurso === atual.recurso &&
-      atual.inicio - anterior.inicio <= 14 * DIA_MS
-    ) {
-      atual.reincidente = true;
-      break;
-    }
-  }
-});
+var dashboardCarregada = false;
+var requisicaoEmAndamento = false;
+var erroAtualizacao = null;
+var quantidadeServidores = 0;
+var nomeAeroportoAtual = "Aeroporto";
 
 // ===== Utilitários =====
 function selecionarIncidentes(
-  primeiraSemana,
-  quantidadeDeSemanas,
+  dataInicio,
+  dataFim,
   severidadeSelecionada,
 ) {
   return incidentes.filter(function (incidente) {
     var dentroDaJanela =
-      incidente.indiceSemana >= primeiraSemana &&
-      incidente.indiceSemana < primeiraSemana + quantidadeDeSemanas;
+      incidente.inicio >= dataInicio && incidente.inicio <= dataFim;
     return (
       dentroDaJanela &&
       (severidadeSelecionada === "todas" ||
@@ -165,10 +56,59 @@ function selecionarIncidentes(
     );
   });
 }
+function criarGerador(semente) {
+  var estado = semente;
+  return function () {
+    estado = (estado * 1664525 + 1013904223) % 4294967296;
+    return estado / 4294967296;
+  };
+}
+function obterJanelaPeriodo(dias, periodosAnteriores) {
+  var fim = new Date(DATA_FIM.getTime() - periodosAnteriores * dias * DIA_MS);
+  var inicio = new Date(
+    fim.getFullYear(),
+    fim.getMonth(),
+    fim.getDate() - dias + 1,
+  );
+  return { inicio: inicio, fim: fim };
+}
+function criarIntervaloDias(dataInicio, quantidadeDeDias) {
+  return {
+    inicio: dataInicio,
+    fim: new Date(dataInicio.getTime() + quantidadeDeDias * DIA_MS - 1),
+  };
+}
+function dividirPeriodoEmBlocos(janela, tamanhoDoBlocoEmDias) {
+  var blocos = [];
+  var inicio = janela.inicio;
+  while (inicio <= janela.fim) {
+    var fim = new Date(
+      Math.min(
+        inicio.getTime() + tamanhoDoBlocoEmDias * DIA_MS - 1,
+        janela.fim.getTime(),
+      ),
+    );
+    blocos.push({ inicio: inicio, fim: fim });
+    inicio = new Date(fim.getTime() + 1);
+  }
+  return blocos;
+}
 function duracoesDe(lista) {
-  return lista.map(function (incidente) {
-    return incidente.duracaoMinutos;
-  });
+  return lista
+    .filter(function (incidente) {
+      return incidente.statusChamado === "FECHADO";
+    })
+    .map(function (incidente) {
+      return incidente.duracaoMinutos;
+    })
+    .filter(function (duracao) {
+      return Number.isFinite(duracao);
+    });
+}
+function somarDuracoes(lista) {
+  return lista.reduce(function (soma, incidente) {
+    return soma + incidente.duracaoMinutos;
+  }, 0);
 }
 function ordenar(lista) {
   return lista.slice().sort(function (a, b) {
@@ -212,34 +152,25 @@ function formatarDuracao(minutos) {
 function formatarEixoEmHoras(valor) {
   return valor / 60 + "h";
 }
-function dataInicioDaSemana(indiceSemana) {
-  return new Date(DATA_FIM.getTime() - ((indiceSemana + 1) * 7 - 1) * DIA_MS);
-}
-function rotuloDaSemana(indiceSemana) {
-  var data = dataInicioDaSemana(indiceSemana);
-  return dois(data.getDate()) + "/" + dois(data.getMonth() + 1);
-}
-function formatarIntervalo(semanaMaisAntiga, semanaMaisRecente) {
-  var inicio = dataInicioDaSemana(semanaMaisAntiga);
-  var fim = new Date(
-    dataInicioDaSemana(semanaMaisRecente).getTime() + 6 * DIA_MS,
-  );
+function formatarDataCurta(data) {
   return (
-    dois(inicio.getDate()) +
+    dois(data.getDate()) +
     "/" +
-    dois(inicio.getMonth() + 1) +
+    dois(data.getMonth() + 1) +
     "/" +
-    String(inicio.getFullYear()).slice(-2) +
+    String(data.getFullYear()).slice(-2)
+  );
+}
+function formatarIntervaloDatas(inicio, fim) {
+  return (
+    formatarDataCurta(inicio) +
     " a " +
-    dois(fim.getDate()) +
-    "/" +
-    dois(fim.getMonth() + 1) +
-    "/" +
-    String(fim.getFullYear()).slice(-2)
+    formatarDataCurta(fim)
   );
 }
 // Variação sempre em % relativo (ou duração, no tempo mediano). Em todos os indicadores, aumentar é pior.
-function montarVariacao(atual, anterior, tipo) {
+// classeForcada é opcional; sem ela, a cor acompanha a mudança frente ao período anterior.
+function montarVariacao(atual, anterior, tipo, classeForcada) {
   if (
     atual === null ||
     anterior === null ||
@@ -252,6 +183,7 @@ function montarVariacao(atual, anterior, tipo) {
   }
   var diferenca = atual - anterior;
   var classe = diferenca > 0 ? "pior" : diferenca < 0 ? "melhor" : "neutro";
+  if (classeForcada) classe = classeForcada;
   var seta = diferenca > 0 ? "▲" : diferenca < 0 ? "▼" : "●";
   var valor =
     tipo === "percentual"
@@ -265,7 +197,7 @@ function montarVariacao(atual, anterior, tipo) {
 }
 function lerFiltros() {
   return {
-    semanas: parseInt(document.getElementById("filtroPeriodo").value, 10),
+    dias: parseInt(document.getElementById("filtroPeriodo").value, 10),
     severidade: document.getElementById("filtroSeveridade").value,
   };
 }
@@ -333,17 +265,56 @@ var pluginDivisorDoHistorico = {
   },
 };
 
-function desenharCartaDeControle(semanas, severidade) {
-  var rotulos = [],
+function desenharCartaDeControle(dias, severidade) {
+  var janelaAtual = obterJanelaPeriodo(dias, 0);
+  var semanasNoPeriodo = Math.round(dias / 7);
+  var intervalos = [],
+    rotulos = [],
     medianas = [],
     ehJanela = [];
-  for (var indice = semanas + SEMANAS_DE_HISTORICO - 1; indice >= 0; indice--) {
-    rotulos.push(rotuloDaSemana(indice));
-    medianas.push(
-      mediana(duracoesDe(selecionarIncidentes(indice, 1, severidade))),
-    ); // semana sem incidente fica sem ponto
-    ehJanela.push(indice < semanas);
+  for (
+    var deslocamento = SEMANAS_DE_HISTORICO;
+    deslocamento > 0;
+    deslocamento--
+  ) {
+    var inicioDaSemana = new Date(
+      janelaAtual.inicio.getTime() - deslocamento * 7 * DIA_MS,
+    );
+    intervalos.push(criarIntervaloDias(inicioDaSemana, 7));
+    ehJanela.push(false);
   }
+  for (var semanaAtual = 0; semanaAtual < semanasNoPeriodo; semanaAtual++) {
+    var deslocamentoInicial = Math.floor(
+      (semanaAtual * dias) / semanasNoPeriodo,
+    );
+    var deslocamentoFinal = Math.floor(
+      ((semanaAtual + 1) * dias) / semanasNoPeriodo,
+    );
+    var inicioDaSemanaAtual = new Date(
+      janelaAtual.inicio.getTime() + deslocamentoInicial * DIA_MS,
+    );
+    intervalos.push(
+      criarIntervaloDias(
+        inicioDaSemanaAtual,
+        deslocamentoFinal - deslocamentoInicial,
+      ),
+    );
+    ehJanela.push(true);
+  }
+  intervalos.forEach(function (intervalo, indice) {
+    rotulos.push(
+      ehJanela[indice]
+        ? "Semana " + (indice - SEMANAS_DE_HISTORICO + 1)
+        : formatarDataCurta(intervalo.inicio),
+    );
+    medianas.push(
+      mediana(
+        duracoesDe(
+          selecionarIncidentes(intervalo.inicio, intervalo.fim, severidade),
+        ),
+      ),
+    );
+  });
   var base = medianas.filter(function (valor, posicao) {
     return !ehJanela[posicao] && valor !== null;
   });
@@ -353,21 +324,20 @@ function desenharCartaDeControle(semanas, severidade) {
     limiteInferior = null;
   if (temFaixa) {
     mediaDoHistorico = media(base);
-    var variancia =
+    var desvio = Math.sqrt(
       base.reduce(function (soma, valor) {
         return soma + Math.pow(valor - mediaDoHistorico, 2);
       }, 0) /
-      (base.length - 1);
-    limiteSuperior = mediaDoHistorico + 2 * Math.sqrt(variancia);
-    limiteInferior = Math.max(0, mediaDoHistorico - 2 * Math.sqrt(variancia));
+        (base.length - 1),
+    );
+    limiteInferior = Math.max(0, mediaDoHistorico - 2 * desvio);
+    limiteSuperior = mediaDoHistorico + 2 * desvio;
   }
-  var semanasPiores = 0,
-    semanasMelhores = 0;
-  medianas.forEach(function (valor, posicao) {
-    if (!temFaixa || !ehJanela[posicao] || valor === null) return;
-    if (valor > limiteSuperior) semanasPiores++;
-    else if (valor < limiteInferior) semanasMelhores++;
-  });
+  var periodoAtual = mediana(
+    duracoesDe(
+      selecionarIncidentes(janelaAtual.inicio, janelaAtual.fim, severidade),
+    ),
+  );
   function corDoPonto(contexto) {
     var valor = medianas[contexto.dataIndex];
     if (valor === null || !temFaixa || !ehJanela[contexto.dataIndex])
@@ -391,20 +361,13 @@ function desenharCartaDeControle(semanas, severidade) {
   selo.className = "seloEstado";
   if (!temFaixa) {
     selo.textContent = "Histórico insuficiente";
-  } else if (semanasPiores > 0) {
-    selo.textContent =
-      semanasPiores +
-      (semanasPiores === 1
-        ? " semana fora do padrão"
-        : " semanas fora do padrão") +
-      (semanasMelhores ? " · " + semanasMelhores + " melhor que o normal" : "");
+  } else if (periodoAtual === null) {
+    selo.textContent = "Sem incidentes no período";
+  } else if (periodoAtual > limiteSuperior) {
+    selo.textContent = "Período fora do padrão";
     selo.classList.add("pior");
-  } else if (semanasMelhores > 0) {
-    selo.textContent =
-      semanasMelhores +
-      (semanasMelhores === 1
-        ? " semana melhor que o normal"
-        : " semanas melhores que o normal");
+  } else if (periodoAtual < limiteInferior) {
+    selo.textContent = "Período melhor que o normal";
     selo.classList.add("melhor");
   } else {
     selo.textContent = "Dentro do padrão";
@@ -429,19 +392,19 @@ function desenharCartaDeControle(semanas, severidade) {
           borderWidth: 0,
           pointRadius: 0,
           fill: "-1",
-          backgroundColor: "rgba(96,217,141,0.13)",
+          backgroundColor: "rgba(103,128,228,0.28)",
         },
         {
-          label: "Média do histórico",
+          label: "Âncora (média do histórico)",
           data: repetir(mediaDoHistorico),
-          borderColor: "rgba(96,217,141,0.7)",
+          borderColor: "#ffffff",
           borderDash: [5, 5],
           borderWidth: 1.5,
           pointRadius: 0,
           fill: false,
         },
         {
-          label: "Mediana da semana",
+          label: "Mediana do período",
           data: medianas,
           borderColor: COR_AZUL,
           borderWidth: 2,
@@ -463,7 +426,8 @@ function desenharCartaDeControle(semanas, severidade) {
           },
           callbacks: {
             title: function (itens) {
-              return "Semana de " + itens[0].label;
+              var intervalo = intervalos[itens[0].dataIndex];
+              return formatarIntervaloDatas(intervalo.inicio, intervalo.fim);
             },
             label: function (item) {
               return "Mediana: " + formatarDuracao(item.raw);
@@ -486,9 +450,10 @@ function desenharCartaDeControle(semanas, severidade) {
   });
 }
 
-function desenharGraficoDeIncidentes(semanas, severidade) {
-  var tamanhoDoBloco = semanas === 4 ? 1 : 4; // semana a semana no último mês; blocos de 4 semanas nos períodos maiores
-  var quantidadeDeBlocos = semanas / tamanhoDoBloco;
+function desenharGraficoDeIncidentes(dias, severidade) {
+  var janelaAtual = obterJanelaPeriodo(dias, 0);
+  var janelaAnterior = obterJanelaPeriodo(dias, 1);
+  var blocos = dividirPeriodoEmBlocos(janelaAtual, 7);
   var rotulos = [],
     criticosAtuais = [],
     criticosReincidentesAtuais = [],
@@ -500,14 +465,9 @@ function desenharGraficoDeIncidentes(semanas, severidade) {
     atencaoReincidentesAnteriores = [],
     intervalosAtuais = [],
     intervalosAnteriores = [];
-  for (var bloco = 0; bloco < quantidadeDeBlocos; bloco++) {
-    var semanaMaisRecente = semanas - (bloco + 1) * tamanhoDoBloco;
-    var semanaMaisAntiga = semanaMaisRecente + tamanhoDoBloco - 1;
-    var doBloco = selecionarIncidentes(
-      semanaMaisRecente,
-      tamanhoDoBloco,
-      severidade,
-    );
+  for (var indiceBloco = 0; indiceBloco < blocos.length; indiceBloco++) {
+    var bloco = blocos[indiceBloco];
+    var doBloco = selecionarIncidentes(bloco.inicio, bloco.fim, severidade);
     var criticosDoBloco = doBloco.filter(function (i) {
       return i.severidade === "critico";
     });
@@ -520,22 +480,27 @@ function desenharGraficoDeIncidentes(semanas, severidade) {
     var atencaoReincidentesDoBloco = atencaoDoBloco.filter(function (i) {
       return i.reincidente;
     }).length;
-    // Rótulo por posição: o período anterior é comparado "semana 1 contra semana 1"
+    var primeiroDiaDoBloco = indiceBloco * 7 + 1;
+    var ultimoDiaDoBloco = Math.min((indiceBloco + 1) * 7, dias);
     rotulos.push(
-      tamanhoDoBloco === 1
-        ? bloco + 1 + "ª semana"
-        : "Sem. " +
-            (bloco * tamanhoDoBloco + 1) +
-            "–" +
-            (bloco + 1) * tamanhoDoBloco,
+      primeiroDiaDoBloco === ultimoDiaDoBloco
+        ? "Dia " + primeiroDiaDoBloco
+        : "Dias " + primeiroDiaDoBloco + "–" + ultimoDiaDoBloco,
     );
     criticosAtuais.push(criticosDoBloco.length - criticosReincidentesDoBloco);
     criticosReincidentesAtuais.push(criticosReincidentesDoBloco);
     atencaoAtuais.push(atencaoDoBloco.length - atencaoReincidentesDoBloco);
     atencaoReincidentesAtuais.push(atencaoReincidentesDoBloco);
+    var deslocamentoDoPeriodo = dias * DIA_MS;
+    var inicioDoBlocoAnterior = new Date(
+      bloco.inicio.getTime() - deslocamentoDoPeriodo,
+    );
+    var fimDoBlocoAnterior = new Date(
+      bloco.fim.getTime() - deslocamentoDoPeriodo,
+    );
     var doBlocoAnterior = selecionarIncidentes(
-      semanaMaisRecente + semanas,
-      tamanhoDoBloco,
+      inicioDoBlocoAnterior,
+      fimDoBlocoAnterior,
       severidade,
     );
     var criticosDoBlocoAnterior = doBlocoAnterior.filter(function (i) {
@@ -562,30 +527,33 @@ function desenharGraficoDeIncidentes(semanas, severidade) {
       atencaoDoBlocoAnterior.length - atencaoReincidentesDoBlocoAnterior,
     );
     atencaoReincidentesAnteriores.push(atencaoReincidentesDoBlocoAnterior);
-    intervalosAtuais.push(
-      formatarIntervalo(semanaMaisAntiga, semanaMaisRecente),
-    );
+    intervalosAtuais.push(formatarIntervaloDatas(bloco.inicio, bloco.fim));
     intervalosAnteriores.push(
-      formatarIntervalo(
-        semanaMaisAntiga + semanas,
-        semanaMaisRecente + semanas,
-      ),
+      formatarIntervaloDatas(inicioDoBlocoAnterior, fimDoBlocoAnterior),
     );
   }
-  var atuais = selecionarIncidentes(0, semanas, severidade);
-  var anterioresTodos = selecionarIncidentes(semanas, semanas, severidade);
+  var atuais = selecionarIncidentes(
+    janelaAtual.inicio,
+    janelaAtual.fim,
+    severidade,
+  );
+  var anterioresTodos = selecionarIncidentes(
+    janelaAnterior.inicio,
+    janelaAnterior.fim,
+    severidade,
+  );
   function contarReincidentes(lista) {
     return lista.filter(function (i) {
       return i.reincidente;
     }).length;
   }
   document.getElementById("descricaoIncidentes").textContent =
-    (semanas === 4 ? "Por semana" : "Por bloco de 4 semanas") +
+    (dias === 7 ? "No período de 7 dias" : "Por blocos de até 7 dias") +
     ", por severidade e tipo de ocorrência, comparando ao período anterior";
   document.getElementById("periodosComparados").textContent =
-    formatarIntervalo(semanas - 1, 0) +
+    formatarIntervaloDatas(janelaAtual.inicio, janelaAtual.fim) +
     " contra " +
-    formatarIntervalo(2 * semanas - 1, semanas);
+    formatarIntervaloDatas(janelaAnterior.inicio, janelaAnterior.fim);
   document.getElementById("chipsIncidentes").innerHTML =
     "<span>Total de Incidentes: " +
     montarVariacao(atuais.length, anterioresTodos.length, "percentual").html +
@@ -713,16 +681,20 @@ function desenharGraficoDeIncidentes(semanas, severidade) {
   });
 }
 
-function desenharGraficoDeTurnos(semanas, severidade) {
+function desenharGraficoDeTurnos(dias, severidade) {
   var nomeDoCalculo = "médio";
-  if (abaAtiva === "turnos") {
-    document.getElementById("tituloTurnos").textContent =
-      "Tempo " + nomeDoCalculo + " por turno de abertura";
-    document.getElementById("descricaoTurnos").textContent =
-      "Quando a resposta é mais lenta ou mais rápida";
-  }
-  var atuais = selecionarIncidentes(0, semanas, severidade);
-  var anteriores = selecionarIncidentes(semanas, semanas, severidade);
+  var janelaAtual = obterJanelaPeriodo(dias, 0);
+  var janelaAnterior = obterJanelaPeriodo(dias, 1);
+  var atuais = selecionarIncidentes(
+    janelaAtual.inicio,
+    janelaAtual.fim,
+    severidade,
+  );
+  var anteriores = selecionarIncidentes(
+    janelaAnterior.inicio,
+    janelaAnterior.fim,
+    severidade,
+  );
   function calcularDoTurno(lista, turno) {
     var doTurno = duracoesDe(
       lista.filter(function (i) {
@@ -809,49 +781,322 @@ function desenharGraficoDeTurnos(semanas, severidade) {
   });
 }
 
+var MINIMO_INCIDENTES_NA_BASE = 5;
+var TEXTO_SELO_KPI = {
+  dentro: "Dentro do esperado",
+  pior: "Pior que o esperado",
+  melhor: "Melhor que o esperado",
+  semBase: "Sem base",
+};
+function classeDoEstado(estado) {
+  return estado === "pior" ? "pior" : estado === "melhor" ? "melhor" : "neutro";
+}
+function faixaSemBase() {
+  return { estado: "semBase", minimo: null, maximo: null };
+}
+function montarFaixa(valor, minimo, maximo) {
+  if (valor === null || valor === undefined) return faixaSemBase();
+  var estado = valor > maximo ? "pior" : valor < minimo ? "melhor" : "dentro";
+  return { estado: estado, minimo: minimo, maximo: maximo };
+}
+function desvioPadrao(lista) {
+  if (lista.length < 2) return 0;
+  var mediaDaLista = media(lista);
+  var soma = lista.reduce(function (acumulado, valor) {
+    return acumulado + Math.pow(valor - mediaDaLista, 2);
+  }, 0);
+  return Math.sqrt(soma / (lista.length - 1));
+}
+function limitesDaMediana(duracoesDoHistorico, quantidadeAtual) {
+  if (!quantidadeAtual || !duracoesDoHistorico.length) return null;
+  var sortear = criarGerador(20261201);
+  var medianasSimuladas = [];
+  for (var repeticao = 0; repeticao < 1000; repeticao++) {
+    var amostra = [];
+    for (var item = 0; item < quantidadeAtual; item++) {
+      amostra.push(
+        duracoesDoHistorico[
+          Math.floor(sortear() * duracoesDoHistorico.length)
+        ],
+      );
+    }
+    medianasSimuladas.push(mediana(amostra));
+  }
+  return {
+    minimo: percentil(medianasSimuladas, 0.025),
+    maximo: percentil(medianasSimuladas, 0.975),
+  };
+}
+function calcularFaixasEsperadas(dias, severidade, atual, taxaAtual) {
+  var inicioAtual = obterJanelaPeriodo(dias, 0).inicio;
+  var porSemana = [];
+  for (
+    var deslocamento = SEMANAS_DE_HISTORICO;
+    deslocamento > 0;
+    deslocamento--
+  ) {
+    var inicioDaSemana = new Date(
+      inicioAtual.getTime() - deslocamento * 7 * DIA_MS,
+    );
+    var intervalo = criarIntervaloDias(inicioDaSemana, 7);
+    porSemana.push(
+      selecionarIncidentes(intervalo.inicio, intervalo.fim, severidade),
+    );
+  }
+  var historico = [].concat.apply([], porSemana);
+  if (historico.length < MINIMO_INCIDENTES_NA_BASE) {
+    return {
+      total: faixaSemBase(),
+      tempoMediano: faixaSemBase(),
+      horasEstado: faixaSemBase(),
+      reincidencia: faixaSemBase(),
+    };
+  }
+
+  var fatorDuracao = dias / 7;
+  var esperadoTotal =
+    fatorDuracao *
+    media(
+      porSemana.map(function (lista) {
+        return lista.length;
+      }),
+    );
+  var margemTotal = 2 * Math.sqrt(esperadoTotal);
+  var total = montarFaixa(
+    atual.total,
+    Math.max(0, Math.ceil(esperadoTotal - margemTotal)),
+    Math.floor(esperadoTotal + margemTotal),
+  );
+
+  var severidadeDasHoras = severidade === "atencao" ? "atencao" : "critico";
+  var minutosPorSemana = porSemana.map(function (lista) {
+    return somarDuracoes(
+      lista.filter(function (incidente) {
+        return incidente.severidade === severidadeDasHoras;
+      }),
+    );
+  });
+  var esperadoMinutos = fatorDuracao * media(minutosPorSemana);
+  var margemMinutos =
+    2 * desvioPadrao(minutosPorSemana) * Math.sqrt(fatorDuracao);
+  var minutosEstadoAtual =
+    severidade === "atencao" ? atual.minutosAtencao : atual.minutosCriticos;
+  var horasEstado = montarFaixa(
+    Math.round(minutosEstadoAtual / 60),
+    Math.max(0, Math.round((esperadoMinutos - margemMinutos) / 60)),
+    Math.round((esperadoMinutos + margemMinutos) / 60),
+  );
+
+  var reincidencia = faixaSemBase();
+  if (taxaAtual !== null) {
+    var proporcao =
+      historico.filter(function (incidente) {
+        return incidente.reincidente;
+      }).length / historico.length;
+    var erro = 2 * Math.sqrt((proporcao * (1 - proporcao)) / atual.total);
+    reincidencia = montarFaixa(
+      Math.round(taxaAtual),
+      Math.max(0, Math.round((proporcao - erro) * 100)),
+      Math.min(100, Math.round((proporcao + erro) * 100)),
+    );
+  }
+
+  var limites = limitesDaMediana(
+    duracoesDe(historico),
+    atual.encerrados,
+  );
+  var tempoMediano = limites
+    ? montarFaixa(atual.mediana, limites.minimo, limites.maximo)
+    : faixaSemBase();
+
+  return {
+    total: total,
+    tempoMediano: tempoMediano,
+    horasEstado: horasEstado,
+    reincidencia: reincidencia,
+  };
+}
+function textoDaFaixa(faixa, formatar, dias) {
+  if (faixa.estado === "semBase") {
+    return "Histórico insuficiente para calcular a faixa esperada.";
+  }
+  return (
+    "Faixa esperada: " +
+    dias +
+    " dias. De " +
+    formatar(faixa.minimo) +
+    " a " +
+    formatar(faixa.maximo) +
+    ". Calculada a partir das " +
+    SEMANAS_DE_HISTORICO +
+    " semanas anteriores ao período escolhido."
+  );
+}
+
 // ===== KPIs e tela =====
 function calcularIndicadores(lista) {
   var criticos = lista.filter(function (i) {
     return i.severidade === "critico";
   });
+  var encerrados = lista.filter(function (i) {
+    return i.statusChamado === "FECHADO";
+  });
   return {
     total: lista.length,
+    encerrados: encerrados.length,
+    abertos: lista.length - encerrados.length,
     criticos: criticos.length,
     atencao: lista.length - criticos.length,
     mediana: mediana(duracoesDe(lista)),
     p90: percentil(duracoesDe(lista), 0.9),
-    minutosCriticos: duracoesDe(criticos).reduce(function (soma, valor) {
-      return soma + valor;
-    }, 0),
+    minutosCriticos: somarDuracoes(criticos),
+    minutosAtencao: somarDuracoes(
+      lista.filter(function (incidente) {
+        return incidente.severidade === "atencao";
+      }),
+    ),
     reincidentes: lista.filter(function (i) {
       return i.reincidente;
     }).length,
   };
 }
-function desenharMapaDeCalor(semanas, severidade) {
-  var dias = [
-    { nome: "Segunda-feira", dia: 1 },
-    { nome: "Terça-feira", dia: 2 },
-    { nome: "Quarta-feira", dia: 3 },
-    { nome: "Quinta-feira", dia: 4 },
-    { nome: "Sexta-feira", dia: 5 },
-    { nome: "Sábado", dia: 6 },
-    { nome: "Domingo", dia: 0 },
+function desenharMapaDeCalor(periodoDias, severidade) {
+  var diasSemana = [
+    { nome: "Segunda-feira", nomeCurto: "Segunda", dia: 1 },
+    { nome: "Terça-feira", nomeCurto: "Terça", dia: 2 },
+    { nome: "Quarta-feira", nomeCurto: "Quarta", dia: 3 },
+    { nome: "Quinta-feira", nomeCurto: "Quinta", dia: 4 },
+    { nome: "Sexta-feira", nomeCurto: "Sexta", dia: 5 },
+    { nome: "Sábado", nomeCurto: "Sábado", dia: 6 },
+    { nome: "Domingo", nomeCurto: "Domingo", dia: 0 },
   ];
-  var atuais = selecionarIncidentes(0, semanas, severidade);
-  var contagens = dias.map(function (dia) {
+  var janelaAtual = obterJanelaPeriodo(periodoDias, 0);
+  var atuais = selecionarIncidentes(
+    janelaAtual.inicio,
+    janelaAtual.fim,
+    severidade,
+  );
+  var contagens = diasSemana.map(function (dia) {
     return TURNOS.map(function (turno, indiceTurno) {
-      return atuais.filter(function (incidente) {
+      var incidentesDaCelula = atuais.filter(function (incidente) {
         return (
           incidente.inicio.getDay() === dia.dia &&
           Math.floor(incidente.inicio.getHours() / 6) === indiceTurno
         );
-      }).length;
+      });
+      return {
+        total: incidentesDaCelula.length,
+        criticos: incidentesDaCelula.filter(function (incidente) {
+          return incidente.severidade === "critico";
+        }).length,
+        atencao: incidentesDaCelula.filter(function (incidente) {
+          return incidente.severidade === "atencao";
+        }).length,
+      };
     });
   });
+  var campoResumo = severidade === "atencao" ? "atencao" : "criticos";
+  var totaisPorTurno = TURNOS.map(function (_, indiceTurno) {
+    return contagens.reduce(function (soma, linha) {
+      return soma + linha[indiceTurno].total;
+    }, 0);
+  });
+  var destaquePorTurno = TURNOS.map(function (_, indiceTurno) {
+    return contagens.reduce(function (soma, linha) {
+      return soma + linha[indiceTurno][campoResumo];
+    }, 0);
+  });
+  var totaisPorDia = contagens.map(function (linha) {
+    return linha.reduce(function (soma, contagem) {
+      return soma + contagem.total;
+    }, 0);
+  });
+  function indiceDoMaiorValor(lista) {
+    var maior = 0;
+    var indiceMaior = -1;
+    lista.forEach(function (valor, indice) {
+      if (valor > maior) {
+        maior = valor;
+        indiceMaior = indice;
+      }
+    });
+    return indiceMaior;
+  }
+  var turnoMaisCritico = indiceDoMaiorValor(destaquePorTurno);
+  var diaMaisCritico = indiceDoMaiorValor(
+    contagens.map(function (linha) {
+      return linha.reduce(function (soma, contagem) {
+        return soma + contagem[campoResumo];
+      }, 0);
+    }),
+  );
+  var rotuloTurnoDestaque =
+    severidade === "atencao" ? "Turno com mais atenção" : "Turno mais crítico";
+  var rotuloDiaDestaque =
+    severidade === "atencao" ? "Dia com mais atenção" : "Dia mais crítico";
+  document.getElementById("descricaoMapaCalor").textContent =
+    "Últimos " +
+    periodoDias +
+    " dias · cor de fundo pelo total, barra pela severidade";
+  document.getElementById("resumoMapaCalor").innerHTML =
+    '<div><span>' +
+    rotuloTurnoDestaque +
+    "</span><strong>" +
+    (turnoMaisCritico < 0
+      ? "Sem ocorrências"
+      : TURNOS[turnoMaisCritico].nome +
+        " · " +
+        TURNOS[turnoMaisCritico].faixa) +
+    "</strong></div><div><span>" +
+    rotuloDiaDestaque +
+    "</span><strong>" +
+    (diaMaisCritico < 0 ? "Sem ocorrências" : diasSemana[diaMaisCritico].nome) +
+    "</strong></div>";
   var maiorValor = contagens.reduce(function (maior, linha) {
-    return Math.max(maior, Math.max.apply(null, linha));
+    return Math.max(
+      maior,
+      Math.max.apply(
+        null,
+        linha.map(function (contagem) {
+          return contagem.total;
+        }),
+      ),
+    );
   }, 0);
+  var legendaSeveridade = [];
+  if (severidade !== "atencao") {
+    legendaSeveridade.push(
+      '<span><i class="marcadorMapaSeveridade critico"></i>Crítico</span>',
+    );
+  }
+  if (severidade !== "critico") {
+    legendaSeveridade.push(
+      '<span><i class="marcadorMapaSeveridade atencao"></i>Atenção</span>',
+    );
+  }
+  document.getElementById("legendaMapaCalor").innerHTML =
+    legendaSeveridade.join("");
+  document.getElementById("mapaCalor").setAttribute(
+    "aria-label",
+    "Mapa de calor de incidentes por dia da semana e turno, com contagem por severidade",
+  );
+  if (celulaMapaSelecionada === null) {
+    var primeiraCelulaComDados = null;
+    for (var diaIndex = 0; diaIndex < contagens.length; diaIndex++) {
+      for (
+        var turnoIndex = 0;
+        turnoIndex < contagens[diaIndex].length;
+        turnoIndex++
+      ) {
+        if (contagens[diaIndex][turnoIndex].total > 0) {
+          primeiraCelulaComDados = diaIndex + "-" + turnoIndex;
+          break;
+        }
+      }
+      if (primeiraCelulaComDados !== null) break;
+    }
+    celulaMapaSelecionada = primeiraCelulaComDados || "0-0";
+  }
   var html =
     '<div class="linhaMapa cabecalhoMapa" role="row">' +
     '<span role="columnheader">Dia</span>' +
@@ -864,166 +1109,265 @@ function desenharMapaDeCalor(semanas, severidade) {
         "</small></span>"
       );
     }).join("") +
+    '<span role="columnheader">Total<br>dia</span>' +
     "</div>";
 
-  dias.forEach(function (dia, indiceDia) {
+  diasSemana.forEach(function (dia, indiceDia) {
     html +=
       '<div class="linhaMapa" role="row">' +
       '<span class="rotuloLinhaMapa" role="rowheader">' +
-      dia.nome +
+      dia.nomeCurto +
       "</span>";
-    contagens[indiceDia].forEach(function (quantidade, indiceTurno) {
-      var intensidade = maiorValor ? quantidade / maiorValor : 0;
-      var classe = quantidade === 0 ? "celulaMapa zero" : "celulaMapa";
+    contagens[indiceDia].forEach(function (contagem, indiceTurno) {
+      var intensidade = maiorValor ? contagem.total / maiorValor : 0;
+      var classe = contagem.total === 0 ? "celulaMapa zero" : "celulaMapa";
+      var segmentosBarra = [];
+      if (severidade !== "atencao") {
+        segmentosBarra.push(
+          '<i class="critico" style="width: ' +
+            (contagem.total
+              ? (contagem.criticos / contagem.total) * 100
+              : 0) +
+            '%"></i>',
+        );
+      }
+      if (severidade !== "critico") {
+        segmentosBarra.push(
+          '<i class="atencao" style="width: ' +
+            (contagem.total
+              ? (contagem.atencao / contagem.total) * 100
+              : 0) +
+            '%"></i>',
+        );
+      }
+      var partesDescricao = [];
+      if (severidade !== "atencao") {
+        partesDescricao.push(
+          contagem.criticos +
+            (contagem.criticos === 1 ? " crítico" : " críticos"),
+        );
+      }
+      if (severidade !== "critico") {
+        partesDescricao.push(contagem.atencao + " de atenção");
+      }
+      var chaveCelula = indiceDia + "-" + indiceTurno;
+      var selecionada = chaveCelula === celulaMapaSelecionada;
+      var descricaoCelula =
+        dia.nome +
+        ", " +
+        TURNOS[indiceTurno].nome +
+        ": " +
+        contagem.total +
+        (contagem.total === 1 ? " incidente" : " incidentes") +
+        ", " +
+        partesDescricao.join(", ");
       html +=
-        '<span class="' +
+        '<button type="button" class="' +
         classe +
-        '" role="gridcell" style="--intensidade: ' +
+        (selecionada ? " selecionada" : "") +
+        '" role="gridcell" aria-pressed="' +
+        selecionada +
+        '" data-celula="' +
+        chaveCelula +
+        '" style="--intensidade: ' +
         intensidade +
         '" aria-label="' +
-        dia.nome +
-        ", " +
-        TURNOS[indiceTurno].nome +
-        ": " +
-        quantidade +
-        (quantidade === 1 ? " incidente" : " incidentes") +
+        descricaoCelula +
         '" title="' +
-        dia.nome +
-        ", " +
-        TURNOS[indiceTurno].nome +
-        ": " +
-        quantidade +
-        (quantidade === 1 ? " incidente" : " incidentes") +
-        '">' +
-        quantidade +
-        "</span>";
+        descricaoCelula +
+        '"><span class="totalCelulaMapa">' +
+        (contagem.total || "·") +
+        '</span><span class="barraSeveridadeCalor">' +
+        segmentosBarra.join("") +
+        "</span></button>";
     });
+    html +=
+      '<span class="totalDiaMapa" role="gridcell">' +
+      (totaisPorDia[indiceDia] || "—") +
+      "</span>";
     html += "</div>";
   });
-  document.getElementById("mapaCalor").innerHTML = html;
-}
-function ativarAba(aba) {
-  abaAtiva = aba;
-  var estaEmTurnos = aba === "turnos";
-  var abaTurnos = document.getElementById("abaTurnos");
-  var abaMapaCalor = document.getElementById("abaMapaCalor");
-  var painelTurnos = document.getElementById("painelTurnos");
-  var painelMapaCalor = document.getElementById("painelMapaCalor");
-
-  abaTurnos.classList.toggle("ativa", estaEmTurnos);
-  abaTurnos.setAttribute("aria-selected", estaEmTurnos);
-  abaTurnos.tabIndex = estaEmTurnos ? 0 : -1;
-  abaMapaCalor.classList.toggle("ativa", !estaEmTurnos);
-  abaMapaCalor.setAttribute("aria-selected", !estaEmTurnos);
-  abaMapaCalor.tabIndex = estaEmTurnos ? -1 : 0;
-  painelTurnos.hidden = !estaEmTurnos;
-  painelMapaCalor.hidden = estaEmTurnos;
-
-  var titulo = document.getElementById("tituloTurnos");
-  var descricao = document.getElementById("descricaoTurnos");
-  if (estaEmTurnos) {
-    titulo.textContent = "Tempo médio por turno de abertura";
-    descricao.textContent = "Quando a resposta é mais lenta ou mais rápida";
-    if (graficos.graficoTurnos) {
-      graficos.graficoTurnos.resize();
-      graficos.graficoTurnos.update("none");
-    }
-  } else {
-    titulo.textContent = "Quando os incidentes abrem";
-    descricao.textContent =
-      "Quantidade de incidentes por dia da semana e turno de abertura";
-  }
-}
-document.getElementById("abaTurnos").addEventListener("click", function () {
-  ativarAba("turnos");
-});
-document.getElementById("abaMapaCalor").addEventListener("click", function () {
-  ativarAba("mapaCalor");
-});
-document
-  .querySelector('[role="tablist"]')
-  .addEventListener("keydown", function (evento) {
-    if (
-      evento.key !== "ArrowLeft" &&
-      evento.key !== "ArrowRight" &&
-      evento.key !== "Home" &&
-      evento.key !== "End"
-    ) {
-      return;
-    }
-    evento.preventDefault();
-    var proximaAba =
-      evento.key === "Home"
-        ? document.getElementById("abaTurnos")
-        : evento.key === "End"
-          ? document.getElementById("abaMapaCalor")
-          : document.activeElement.id === "abaTurnos"
-            ? document.getElementById("abaMapaCalor")
-            : document.getElementById("abaTurnos");
-    proximaAba.focus();
-    ativarAba(
-      proximaAba === document.getElementById("abaTurnos")
-        ? "turnos"
-        : "mapaCalor",
-    );
+  html +=
+    '<div class="linhaMapa totalTurnosMapa" role="row">' +
+    '<span class="rotuloTotalMapa" role="rowheader">Total turno</span>';
+  totaisPorTurno.forEach(function (total) {
+    html +=
+      '<span role="gridcell">' +
+      (total || "—") +
+      "</span>";
   });
+  html +=
+    '<span class="totalGeralMapa" role="gridcell">' +
+    (atuais.length || "—") +
+    "</span></div>";
+  document.getElementById("mapaCalor").innerHTML = html;
+  function atualizarDetalheMapa() {
+    var partesChave = celulaMapaSelecionada.split("-");
+    var diaSelecionado = parseInt(partesChave[0], 10);
+    var turnoSelecionado = parseInt(partesChave[1], 10);
+    var contagemSelecionada = contagens[diaSelecionado][turnoSelecionado];
+    var detalhes = [];
+    if (severidade !== "atencao") {
+      detalhes.push(
+        contagemSelecionada.criticos +
+          (contagemSelecionada.criticos === 1 ? " crítico" : " críticos"),
+      );
+    }
+    if (severidade !== "critico") {
+      detalhes.push(contagemSelecionada.atencao + " de atenção");
+    }
+    document.getElementById("detalheMapaCalor").textContent =
+      diasSemana[diaSelecionado].nome +
+      " · " +
+      TURNOS[turnoSelecionado].nome +
+      " (" +
+      TURNOS[turnoSelecionado].faixa +
+      "): " +
+      detalhes.join(", ");
+  }
+  document.querySelectorAll("#mapaCalor .celulaMapa").forEach(function (celula) {
+    celula.addEventListener("click", function () {
+      celulaMapaSelecionada = this.dataset.celula;
+      document
+        .querySelectorAll("#mapaCalor .celulaMapa")
+        .forEach(function (outraCelula) {
+          var selecionada = outraCelula.dataset.celula === celulaMapaSelecionada;
+          outraCelula.classList.toggle("selecionada", selecionada);
+          outraCelula.setAttribute("aria-pressed", selecionada);
+        });
+      atualizarDetalheMapa();
+    });
+  });
+  atualizarDetalheMapa();
+}
 
-function renderizarKpis(semanas, severidade) {
-  var atual = calcularIndicadores(selecionarIncidentes(0, semanas, severidade));
+function renderizarKpis(dias, severidade) {
+  var janelaAtual = obterJanelaPeriodo(dias, 0);
+  var janelaAnterior = obterJanelaPeriodo(dias, 1);
+  var atual = calcularIndicadores(
+    selecionarIncidentes(janelaAtual.inicio, janelaAtual.fim, severidade),
+  );
   var anterior = calcularIndicadores(
-    selecionarIncidentes(semanas, semanas, severidade),
+    selecionarIncidentes(
+      janelaAnterior.inicio,
+      janelaAnterior.fim,
+      severidade,
+    ),
   );
   var taxaAtual = atual.total ? (atual.reincidentes / atual.total) * 100 : null;
   var taxaAnterior = anterior.total
     ? (anterior.reincidentes / anterior.total) * 100
     : null;
+  var faixas = calcularFaixasEsperadas(dias, severidade, atual, taxaAtual);
+  var minutosEstadoAtual =
+    severidade === "atencao" ? atual.minutosAtencao : atual.minutosCriticos;
+  var minutosEstadoAnterior =
+    severidade === "atencao"
+      ? anterior.minutosAtencao
+      : anterior.minutosCriticos;
+  var rotuloHoras =
+    severidade === "atencao"
+      ? "Horas em estado de atenção"
+      : "Horas em estado crítico";
+  var detalheHoras =
+    severidade === "atencao"
+      ? "Soma da duração dos incidentes de atenção"
+      : "Soma da duração dos incidentes críticos";
   var cartoes = [
     {
       rotulo: "Incidentes no período",
       valor: atual.total,
-      variacao: montarVariacao(atual.total, anterior.total, "percentual"),
+      faixa: faixas.total,
+      formatarFaixa: function (valor) {
+        return valor;
+      },
+      variacao: montarVariacao(
+        atual.total,
+        anterior.total,
+        "percentual",
+      ),
       detalhe: atual.criticos + " críticos e " + atual.atencao + " de atenção",
     },
     {
       rotulo: "Tempo mediano para encerrar",
       valor: formatarDuracao(atual.mediana),
-      variacao: montarVariacao(atual.mediana, anterior.mediana, "minutos"),
+      faixa: faixas.tempoMediano,
+      formatarFaixa: formatarDuracao,
+      variacao: montarVariacao(
+        atual.mediana,
+        anterior.mediana,
+        "minutos",
+      ),
       detalhe:
-        "P90: " +
+        "Encerrados: " +
+        atual.encerrados +
+        " · em aberto: " +
+        atual.abertos +
+        " · P90: " +
         formatarDuracao(
           atual.p90 === null ? null : Math.round(atual.p90 / 10) * 10,
         ) +
-        ' <span class="iconeInfo" tabindex="0" aria-describedby="dicaP90">i<span class="dicaInfo" id="dicaP90" role="tooltip">9 em cada 10 incidentes são encerrados em até esse tempo. Mostra os casos mais lentos, que a mediana não vê.</span></span>',
+        ' <span class="iconeInfo" tabindex="0" aria-describedby="dicaP90">i<span class="dicaInfo" id="dicaP90" role="tooltip">9 em cada 10 incidentes encerrados são resolvidos em até esse tempo. Incidentes em aberto não entram nesta mediana.</span></span>',
     },
     {
-      rotulo: "Horas em estado crítico",
-      valor: Math.round(atual.minutosCriticos / 60) + "h",
+      rotulo: rotuloHoras,
+      valor: Math.round(minutosEstadoAtual / 60) + "h",
+      faixa: faixas.horasEstado,
+      formatarFaixa: function (valor) {
+        return valor + "h";
+      },
       variacao: montarVariacao(
-        atual.minutosCriticos,
-        anterior.minutosCriticos,
+        minutosEstadoAtual,
+        minutosEstadoAnterior,
         "percentual",
       ),
-      detalhe: "Soma da duração dos incidentes críticos",
+      detalhe:
+        detalheHoras +
+        " · inclui o tempo decorrido dos incidentes em aberto",
     },
     {
       rotulo: "Incidentes reincidentes",
       valor: taxaAtual === null ? "—" : Math.round(taxaAtual) + "%",
-      variacao: montarVariacao(taxaAtual, taxaAnterior, "percentual"),
+      faixa: faixas.reincidencia,
+      formatarFaixa: function (valor) {
+        return valor + "%";
+      },
+      variacao: montarVariacao(
+        taxaAtual,
+        taxaAnterior,
+        "percentual",
+      ),
       detalhe:
-        atual.reincidentes + " de " + atual.total + " voltaram em até 14 dias",
+        atual.reincidentes +
+        " de " +
+        atual.total +
+        " reincidiram em até 24 horas",
     },
   ];
   document.getElementById("gradeKpis").innerHTML = cartoes
-    .map(function (cartao) {
+    .map(function (cartao, posicao) {
+      var classe = classeDoEstado(cartao.faixa.estado);
+      var idDica = "dicaFaixaKpi" + posicao;
       return (
         '<div class="cartaoKpi ' +
-        cartao.variacao.classe +
-        '"><div class="kpiRotulo">' +
+        classe +
+        '"><div class="kpiTopo"><div class="kpiRotulo">' +
         cartao.rotulo +
-        '</div><div class="kpiValor">' +
+        '</div><span class="seloKpi ' +
+        classe +
+        '" tabindex="0" aria-describedby="' +
+        idDica +
+        '">' +
+        TEXTO_SELO_KPI[cartao.faixa.estado] +
+        '<span class="dicaInfo" id="' +
+        idDica +
+        '" role="tooltip">' +
+        textoDaFaixa(cartao.faixa, cartao.formatarFaixa, dias) +
+        "</span></span></div><div class=\"kpiValor\">" +
         cartao.valor +
         "</div>" +
         cartao.variacao.html +
+        ' <span class="kpiComparacao">vs período anterior</span>' +
         '<div class="kpiDetalhe">' +
         cartao.detalhe +
         "</div></div>"
@@ -1032,111 +1376,261 @@ function renderizarKpis(semanas, severidade) {
     .join("");
 }
 function renderizarTudo() {
+  if (!dashboardCarregada) return;
+
   var filtros = lerFiltros();
-  var inicioDaJanela = dataInicioDaSemana(filtros.semanas - 1);
+  var janelaAtual = obterJanelaPeriodo(filtros.dias, 0);
+  var janelaAnterior = obterJanelaPeriodo(filtros.dias, 1);
+  var seloServidores = document.getElementById("seloServidores");
+  seloServidores.textContent =
+    quantidadeServidores +
+    (quantidadeServidores === 1 ? " servidor" : " servidores");
   document.getElementById("subtituloPagina").textContent =
-    "Congonhas · " +
-    dois(inicioDaJanela.getDate()) +
-    "/" +
-    dois(inicioDaJanela.getMonth() + 1) +
-    " a 31/10/2026 · comparado ao período anterior de mesma duração · dados de exemplo";
-  renderizarKpis(filtros.semanas, filtros.severidade);
-  desenharCartaDeControle(filtros.semanas, filtros.severidade);
-  desenharGraficoDeIncidentes(filtros.semanas, filtros.severidade);
-  desenharGraficoDeTurnos(filtros.semanas, filtros.severidade);
-  desenharMapaDeCalor(filtros.semanas, filtros.severidade);
+    nomeAeroportoAtual +
+    " · " +
+    formatarIntervaloDatas(janelaAtual.inicio, janelaAtual.fim) +
+    " · comparado aos " +
+    filtros.dias +
+    " dias anteriores (" +
+    formatarIntervaloDatas(janelaAnterior.inicio, janelaAnterior.fim) +
+    ")";
+  renderizarKpis(filtros.dias, filtros.severidade);
+  desenharCartaDeControle(filtros.dias, filtros.severidade);
+  desenharMapaDeCalor(filtros.dias, filtros.severidade);
+  desenharGraficoDeTurnos(filtros.dias, filtros.severidade);
 }
+function renderizarTempoDesdeUltimaBusca() {
+  document
+    .querySelector(".statusAtualizacao")
+    .classList.toggle("erro", Boolean(erroAtualizacao));
+
+  if (ULTIMA_BUSCA_DADOS === null) {
+    document.getElementById("tempoAtualizacao").textContent =
+      requisicaoEmAndamento
+        ? "Carregando dados..."
+        : erroAtualizacao
+          ? "Falha ao carregar dados"
+          : "Aguardando carregamento";
+    return;
+  }
+
+  var minutos = Math.floor(
+    Math.max(0, Date.now() - ULTIMA_BUSCA_DADOS) / (60 * 1000),
+  );
+  var tempo;
+  if (minutos < 1) {
+    tempo = "menos de 1 minuto";
+  } else if (minutos < 60) {
+    tempo = minutos + (minutos === 1 ? " minuto" : " minutos");
+  } else {
+    var horas = Math.floor(minutos / 60);
+    tempo = horas + (horas === 1 ? " hora" : " horas");
+  }
+
+  document.getElementById("tempoAtualizacao").textContent = erroAtualizacao
+    ? "Falha ao atualizar · dados de " + tempo + " atrás"
+    : requisicaoEmAndamento
+      ? "Atualizando dados · última atualização há " + tempo
+      : "Dashboard atualizada há " + tempo;
+}
+
+function criarErroDashboard(tipo) {
+  var erro = new Error(tipo);
+  erro.tipoDashboard = tipo;
+  return erro;
+}
+
+function mostrarEstadoNosGraficos(mensagem, erro) {
+  document.querySelectorAll(".cartaoGrafico").forEach(function (cartao) {
+    var estadoGrafico = cartao.querySelector(
+      ".mensagemGraficoIndisponivel",
+    );
+    if (!estadoGrafico) return;
+
+    estadoGrafico.textContent = mensagem || "";
+    estadoGrafico.hidden = !mensagem;
+    cartao.classList.toggle("indisponivel", Boolean(mensagem));
+    cartao.classList.toggle(
+      "falhaDados",
+      Boolean(mensagem) && Boolean(erro),
+    );
+  });
+  document.getElementById("gradeKpis").hidden = !dashboardCarregada;
+}
+
+function normalizarRespostaAPI(resposta) {
+  if (
+    !resposta ||
+    !Array.isArray(resposta.incidentes) ||
+    !Number.isSafeInteger(resposta.atualizadoEm) ||
+    !Number.isSafeInteger(resposta.totalServidores) ||
+    resposta.totalServidores < 0 ||
+    !Number.isSafeInteger(resposta.idAeroporto) ||
+    resposta.idAeroporto <= 0 ||
+    (resposta.nomeAeroporto !== null &&
+      typeof resposta.nomeAeroporto !== "string")
+  ) {
+    throw criarErroDashboard("dados");
+  }
+
+  var dadosNormalizados = resposta.incidentes.map(function (incidente) {
+    if (
+      !incidente ||
+      !Number.isSafeInteger(incidente.dtInicio) ||
+      (incidente.dtFim !== null &&
+        (!Number.isSafeInteger(incidente.dtFim) ||
+          incidente.dtFim < incidente.dtInicio)) ||
+      !["atencao", "critico"].includes(incidente.severidade) ||
+      !["ABERTO", "FECHADO"].includes(incidente.statusChamado) ||
+      typeof incidente.reincidente !== "boolean"
+    ) {
+      throw criarErroDashboard("dados");
+    }
+
+    if (
+      (incidente.statusChamado === "ABERTO" &&
+        incidente.dtFim !== null) ||
+      (incidente.statusChamado === "FECHADO" &&
+        incidente.dtFim === null)
+    ) {
+      throw criarErroDashboard("dados");
+    }
+
+    var instanteFinal =
+      incidente.dtFim === null
+        ? resposta.atualizadoEm
+        : incidente.dtFim;
+
+    if (instanteFinal < incidente.dtInicio) {
+      throw criarErroDashboard("dados");
+    }
+
+    return {
+      inicio: new Date(incidente.dtInicio),
+      duracaoMinutos: (instanteFinal - incidente.dtInicio) / 60000,
+      severidade: incidente.severidade,
+      statusChamado: incidente.statusChamado,
+      reincidente: incidente.reincidente
+    };
+  });
+
+  return {
+    incidentes: dadosNormalizados,
+    atualizadoEm: resposta.atualizadoEm,
+    totalServidores: resposta.totalServidores,
+    nomeAeroporto:
+      resposta.nomeAeroporto ||
+      "Aeroporto " + resposta.idAeroporto
+  };
+}
+
+async function atualizarDadosDashboard() {
+  if (requisicaoEmAndamento) return;
+  requisicaoEmAndamento = true;
+  var carregamento = document.getElementById("carregandoDashboard");
+  var aviso = document.getElementById("erroDashboard");
+  var mensagemErro = document.getElementById("mensagemErroDashboard");
+  var botaoTentarNovamente = document.getElementById(
+    "tentarNovamenteDashboard",
+  );
+  var controlador = new AbortController();
+  var temporizador = setTimeout(function () {
+    controlador.abort();
+  }, TEMPO_LIMITE_CONSULTA);
+
+  erroAtualizacao = null;
+  aviso.hidden = true;
+  carregamento.hidden = dashboardCarregada;
+  if (!dashboardCarregada) {
+    mostrarEstadoNosGraficos("Carregando os dados da dashboard...", false);
+  }
+  botaoTentarNovamente.disabled = true;
+  document.getElementById("dashboardPrincipal").setAttribute(
+    "aria-busy",
+    "true",
+  );
+  renderizarTempoDesdeUltimaBusca();
+
+  try {
+    var resposta = await fetch("/respostaIncidentes/dados", {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controlador.signal
+    });
+    var dadosAPI = await resposta.json().catch(function () {
+      return null;
+    });
+
+    if (resposta.status === 401) {
+      throw criarErroDashboard("sessao");
+    }
+    if (resposta.status === 403) {
+      throw criarErroDashboard("acesso");
+    }
+    if (!resposta.ok) {
+      throw criarErroDashboard("servico");
+    }
+
+    var dados = normalizarRespostaAPI(dadosAPI);
+    incidentes = dados.incidentes;
+    DATA_FIM = new Date(dados.atualizadoEm);
+    ULTIMA_BUSCA_DADOS = dados.atualizadoEm;
+    quantidadeServidores = dados.totalServidores;
+    nomeAeroportoAtual = dados.nomeAeroporto;
+    dashboardCarregada = true;
+    erroAtualizacao = null;
+    carregamento.hidden = true;
+    aviso.hidden = true;
+    mostrarEstadoNosGraficos(null, false);
+    renderizarTudo();
+  } catch (erro) {
+    erroAtualizacao = erro.tipoDashboard || erro.name;
+    var acao = dashboardCarregada ? "atualizar" : "carregar";
+    var mensagem;
+
+    if (erro.tipoDashboard === "sessao") {
+      mensagem = "Sua sessão expirou. Entre novamente para ver os dados.";
+    } else if (erro.tipoDashboard === "acesso") {
+      mensagem = "Você não tem permissão para visualizar estes dados.";
+    } else if (erro.tipoDashboard === "dados") {
+      mensagem =
+        "Os dados recebidos não puderam ser processados. Tente novamente.";
+    } else {
+      mensagem = MENSAGEM_SERVICO_INDISPONIVEL;
+    }
+
+    mensagemErro.textContent =
+      mensagem +
+      (dashboardCarregada
+        ? " Os dados da última atualização continuam exibidos."
+        : "");
+    if (!dashboardCarregada) {
+      mostrarEstadoNosGraficos(mensagem, true);
+    }
+    carregamento.hidden = true;
+    aviso.hidden = false;
+    console.error("Falha ao " + acao + " dados da dashboard:", erro.name);
+  } finally {
+    clearTimeout(temporizador);
+    requisicaoEmAndamento = false;
+    botaoTentarNovamente.disabled = false;
+    document.getElementById("dashboardPrincipal").setAttribute(
+      "aria-busy",
+      "false",
+    );
+    renderizarTempoDesdeUltimaBusca();
+  }
+}
+
 document
   .getElementById("filtroPeriodo")
   .addEventListener("change", renderizarTudo);
 document
   .getElementById("filtroSeveridade")
   .addEventListener("change", renderizarTudo);
-// ===== Modal de exportação =====
-var modalExportar = document.getElementById("modalExportar");
-var campoDataInicial = document.getElementById("dataInicial");
-var campoDataFinal = document.getElementById("dataFinal");
-function formatarParaCampo(data) {
-  return (
-    data.getFullYear() +
-    "-" +
-    dois(data.getMonth() + 1) +
-    "-" +
-    dois(data.getDate())
-  );
-}
-function lerCampo(campo, fimDoDia) {
-  if (!campo.value) return null;
-  var partes = campo.value.split("-");
-  return fimDoDia
-    ? new Date(+partes[0], +partes[1] - 1, +partes[2], 23, 59, 59)
-    : new Date(+partes[0], +partes[1] - 1, +partes[2]);
-}
-function atualizarAvisoDoModal() {
-  var inicio = lerCampo(campoDataInicial, false),
-    fim = lerCampo(campoDataFinal, true);
-  var aviso = document.getElementById("avisoModal"),
-    botaoBaixar = document.getElementById("botaoBaixar");
-  botaoBaixar.disabled = true;
-  document.querySelectorAll("#atalhosMes button").forEach(function (botaoMes) {
-    botaoMes.classList.toggle(
-      "ativo",
-      botaoMes.dataset.inicio === campoDataInicial.value &&
-        botaoMes.dataset.fim === campoDataFinal.value,
-    );
-  });
-  if (!inicio || !fim) {
-    aviso.textContent = "Escolha as duas datas.";
-    return;
-  }
-  if (fim < inicio) {
-    aviso.textContent =
-      "A data final precisa ser igual ou posterior à inicial.";
-    return;
-  }
-  var quantidade = incidentes.filter(function (i) {
-    return i.inicio >= inicio && i.inicio <= fim;
-  }).length;
-  aviso.textContent = quantidade + " incidentes registrados neste período.";
-  botaoBaixar.disabled = false;
-}
-for (var deslocamentoMes = 0; deslocamentoMes < 6; deslocamentoMes++) {
-  var primeiroDia = new Date(2026, 9 - deslocamentoMes, 1),
-    ultimoDia = new Date(2026, 9 - deslocamentoMes + 1, 0);
-  var botaoMes = document.createElement("button");
-  botaoMes.type = "button";
-  botaoMes.textContent =
-    NOMES_DOS_MESES[primeiroDia.getMonth()] +
-    "/" +
-    String(primeiroDia.getFullYear()).slice(2);
-  botaoMes.dataset.inicio = formatarParaCampo(primeiroDia);
-  botaoMes.dataset.fim = formatarParaCampo(ultimoDia);
-  botaoMes.addEventListener("click", function () {
-    campoDataInicial.value = this.dataset.inicio;
-    campoDataFinal.value = this.dataset.fim;
-    atualizarAvisoDoModal();
-  });
-  document.getElementById("atalhosMes").appendChild(botaoMes);
-}
-campoDataInicial.addEventListener("change", atualizarAvisoDoModal);
-campoDataFinal.addEventListener("change", atualizarAvisoDoModal);
-function fecharModal() {
-  modalExportar.hidden = true;
-}
-document.getElementById("botaoExportar").addEventListener("click", function () {
-  document.getElementById("atalhosMes").firstChild.click(); // começa no mês mais recente
-  modalExportar.hidden = false;
-});
-document.getElementById("botaoCancelar").addEventListener("click", fecharModal);
-modalExportar.addEventListener("click", function (evento) {
-  if (evento.target === modalExportar) fecharModal();
-});
-document.addEventListener("keydown", function (evento) {
-  if (evento.key === "Escape") fecharModal();
-});
-document.getElementById("botaoBaixar").addEventListener("click", function () {
-  document.getElementById("avisoModal").textContent =
-    "Protótipo: aqui o Java gera o PDF com a análise do Gemini para o período escolhido.";
-});
-
-renderizarTudo();
+document
+  .getElementById("tentarNovamenteDashboard")
+  .addEventListener("click", atualizarDadosDashboard);
+setInterval(renderizarTempoDesdeUltimaBusca, 60 * 1000);
+setInterval(atualizarDadosDashboard, INTERVALO_ATUALIZACAO);
+atualizarDadosDashboard();

@@ -3,7 +3,7 @@ var DIA_MS = 86400000;
 var DATA_FIM = new Date(2026, 9, 31, 23, 59, 59, 999);
 var ULTIMA_BUSCA_DADOS = Date.now() - 2 * 60 * 60 * 1000;
 var TOTAL_SEMANAS = 52;
-var SEMANAS_DE_HISTORICO = 4;
+var SEMANAS_DE_HISTORICO = 8;
 var COR_AZUL = "#4fa3ff",
   COR_AZUL_FORTE = "#0b48ff",
   COR_VERDE = "#60d98d",
@@ -339,6 +339,7 @@ var pluginDivisorDoHistorico = {
 
 function desenharCartaDeControle(dias, severidade) {
   var janelaAtual = obterJanelaPeriodo(dias, 0);
+  var semanasNoPeriodo = Math.round(dias / 7);
   var intervalos = [],
     rotulos = [],
     medianas = [],
@@ -354,12 +355,28 @@ function desenharCartaDeControle(dias, severidade) {
     intervalos.push(criarIntervaloDias(inicioDaSemana, 7));
     ehJanela.push(false);
   }
-  intervalos.push(janelaAtual);
-  ehJanela.push(true);
+  for (var semanaAtual = 0; semanaAtual < semanasNoPeriodo; semanaAtual++) {
+    var deslocamentoInicial = Math.floor(
+      (semanaAtual * dias) / semanasNoPeriodo,
+    );
+    var deslocamentoFinal = Math.floor(
+      ((semanaAtual + 1) * dias) / semanasNoPeriodo,
+    );
+    var inicioDaSemanaAtual = new Date(
+      janelaAtual.inicio.getTime() + deslocamentoInicial * DIA_MS,
+    );
+    intervalos.push(
+      criarIntervaloDias(
+        inicioDaSemanaAtual,
+        deslocamentoFinal - deslocamentoInicial,
+      ),
+    );
+    ehJanela.push(true);
+  }
   intervalos.forEach(function (intervalo, indice) {
     rotulos.push(
-      indice === intervalos.length - 1
-        ? dias + " dias"
+      ehJanela[indice]
+        ? "Semana " + (indice - SEMANAS_DE_HISTORICO + 1)
         : formatarDataCurta(intervalo.inicio),
     );
     medianas.push(
@@ -388,7 +405,11 @@ function desenharCartaDeControle(dias, severidade) {
     limiteInferior = Math.max(0, mediaDoHistorico - 2 * desvio);
     limiteSuperior = mediaDoHistorico + 2 * desvio;
   }
-  var periodoAtual = medianas[medianas.length - 1];
+  var periodoAtual = mediana(
+    duracoesDe(
+      selecionarIncidentes(janelaAtual.inicio, janelaAtual.fim, severidade),
+    ),
+  );
   function corDoPonto(contexto) {
     var valor = medianas[contexto.dataIndex];
     if (valor === null || !temFaixa || !ehJanela[contexto.dataIndex])
@@ -443,12 +464,12 @@ function desenharCartaDeControle(dias, severidade) {
           borderWidth: 0,
           pointRadius: 0,
           fill: "-1",
-          backgroundColor: "rgba(96,217,141,0.13)",
+          backgroundColor: "rgba(103,128,228,0.28)",
         },
         {
-          label: "Média do histórico",
+          label: "Âncora (média do histórico)",
           data: repetir(mediaDoHistorico),
-          borderColor: "rgba(96,217,141,0.7)",
+          borderColor: "#ffffff",
           borderDash: [5, 5],
           borderWidth: 1.5,
           pointRadius: 0,

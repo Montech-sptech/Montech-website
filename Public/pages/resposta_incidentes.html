@@ -185,31 +185,38 @@
           <div>
             <h2 class="tituloGrafico">Desempenho dentro do padrão</h2>
             <p class="descricaoGrafico">
-              Mediana semanal do histórico e do período selecionado
+              Medianas semanais do histórico e de cada semana do período
+              selecionado
             </p>
           </div>
           <span class="seloEstado" id="seloControle"></span>
         </div>
         <div class="areaGrafico"><canvas id="graficoControle"></canvas></div>
         <div class="legendaGrafico">
-          <span><i style="background: #4fa3ff"></i>Mediana semanal e do período filtrado</span>
           <span>
-            <i style="background: rgba(96, 217, 141, 0.4)"></i>Faixa normal
+            <i class="marcadorAncora"></i> Média das medianas semanais
+          </span>
+          <span>
+            <i style="background: rgba(103, 128, 228, 0.28)"></i>Faixa normal
             <span
               class="iconeInfo"
               tabindex="0"
               aria-describedby="dicaFaixaNormal"
               >i
               <span class="dicaInfo" id="dicaFaixaNormal" role="tooltip"
-                >A faixa verde mostra a média das medianas semanais ± 2 desvios
-                padrão, calculada nas 4 semanas anteriores ao período
+                >A faixa azul-clara mostra a média das medianas semanais ± 2
+                desvios padrão, calculada nas 8 semanas anteriores ao período
                 escolhido. Um ponto fora dela indica uma mudança maior que a
                 variação observada nesse histórico.</span
               >
             </span>
           </span>
-          <span><i style="background: #ff6b6b"></i>Pior que o normal</span>
-          <span><i style="background: #60d98d"></i>Melhor que o normal</span>
+          <span>
+            <i class="marcadorEstado pior"></i>Pior que a faixa normal
+          </span>
+          <span>
+            <i class="marcadorEstado melhor"></i>Melhor que a faixa normal
+          </span>
         </div>
       </section>
 
@@ -304,6 +311,5 @@
         </div>
       </section>
     </main>
-
   </body>
 </html>

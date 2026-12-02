@@ -1,11 +1,5 @@
 var database = require("../database/config");
-var { S3Client, GetObjectCommand, ListObjectsV2Command } = require("@aws-sdk/client-s3");
-
-var s3Client = new S3Client({
-  region: process.env.AWS_REGION || "us-east-1",
-});
-
-var BUCKET = process.env.MONTECH_BUCKET;
+var s3Service = require("../services/s3Service");
 
 function listarServidoresPorAeroporto(idAeroporto) {
   var instrucaoSql = `
@@ -39,24 +33,6 @@ function listarLimitesPorServidor(idServidor) {
   return database.executar(instrucaoSql);
 }
 
-async function lerJsonS3(chave) {
-  if (!BUCKET) {
-    throw new Error("Variável MONTECH_BUCKET não configurada no .env");
-  }
-  try {
-    var resp = await s3Client.send(
-      new GetObjectCommand({ Bucket: BUCKET, Key: chave })
-    );
-    var texto = await resp.Body.transformToString("utf-8");
-    return JSON.parse(texto);
-  } catch (err) {
-    if (err.name === "NoSuchKey" || err.$metadata?.httpStatusCode === 404) {
-      return null;
-    }
-    throw err;
-  }
-}
-
 function dataHojeSaoPaulo(refMs) {
   var dt = refMs ? new Date(Number(refMs)) : new Date();
   if (isNaN(dt.getTime())) dt = new Date();
@@ -74,37 +50,43 @@ function dataHojeDDMMAAAA() {
 }
 
 function buscarAtualS3(idEmpresa, idAeroporto, token) {
-  return lerJsonS3(`03-gold/atual/${idEmpresa}/${idAeroporto}/${token}.json`);
+  return s3Service.lerAtualGold({ idEmpresa, idAeroporto, token });
 }
 
 async function buscarSeriesHojeS3(idEmpresa, idAeroporto, token, refMs) {
   var dataAlvo = dataHojeSaoPaulo(refMs);
-  var res = await lerJsonS3(`03-gold/series/${idEmpresa}/${idAeroporto}/${token}/${dataAlvo}.json`);
+  var res = await s3Service.lerSerieDiaria({
+    idEmpresa,
+    idAeroporto,
+    token,
+    data: dataAlvo,
+  });
   if (res || !refMs) return res;
   var hoje = dataHojeSaoPaulo();
   if (hoje === dataAlvo) return null;
-  return lerJsonS3(`03-gold/series/${idEmpresa}/${idAeroporto}/${token}/${hoje}.json`);
+  return s3Service.lerSerieDiaria({
+    idEmpresa,
+    idAeroporto,
+    token,
+    data: hoje,
+  });
 }
 
 async function buscarProcessosS3(idEmpresa, idAeroporto, token) {
-  var gold = await lerJsonS3(`03-gold/processos/${idEmpresa}/${idAeroporto}/${token}.json`);
+  var gold = await s3Service.lerProcessosGold({ idEmpresa, idAeroporto, token });
   if (gold) return gold;
 
-  if (!BUCKET) return null;
   var prefixoSilver = `02-silver/${idEmpresa}/${idAeroporto}/${token}/${dataHojeDDMMAAAA()}/`;
   try {
-    var lista = await s3Client.send(
-      new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefixoSilver })
-    );
-    var arquivos = (lista.Contents || [])
-      .filter(function (o) {
-        return o.Key && o.Key.endsWith("-processos.json");
-      })
-      .sort(function (a, b) {
-        return (a.Key < b.Key ? 1 : -1);
-      });
+    var arquivos = await s3Service.listarChavesPorPrefixo(prefixoSilver, {
+      sufixo: "-processos.json",
+      apenasRaiz: false,
+    });
     if (arquivos.length === 0) return null;
-    return await lerJsonS3(arquivos[0].Key);
+    arquivos.sort(function (a, b) {
+      return a < b ? 1 : -1;
+    });
+    return await s3Service.lerJsonS3(arquivos[0]);
   } catch (err) {
     return null;
   }

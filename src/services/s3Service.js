@@ -15,7 +15,7 @@ const clienteS3 = new S3Client({
 });
 
 function obterBucket() {
-    const bucket = process.env.AWS_S3_BUCKET;
+    const bucket = process.env.AWS_S3_BUCKET || process.env.MONTECH_BUCKET;
 
     if (!bucket) {
         throw new Error("AWS_S3_BUCKET não configurado.");
@@ -86,7 +86,8 @@ async function lerJsonS3(chave) {
         // Ausência do objeto é tratada como falta de dados, não como erro de acesso.
         if (
             erro.name === "NoSuchKey" ||
-            erro.Code === "NoSuchKey"
+            erro.Code === "NoSuchKey" ||
+            erro.$metadata?.httpStatusCode === 404
         ) {
             return null;
         }
@@ -95,20 +96,8 @@ async function lerJsonS3(chave) {
     }
 }
 
-// Lista somente arquivos JSON diretamente na partição de chamados do servidor.
-async function listarChavesJsonChamados({
-    idEmpresa,
-    idAeroporto,
-    token
-}) {
-    const ids = validarIdentificadores(
-        idEmpresa,
-        idAeroporto,
-        token
-    );
-    const prefixo =
-        `03-gold/chamados/${ids.empresa}/` +
-        `${ids.aeroporto}/${ids.token}/`;
+// Lista chaves sob um prefixo S3 com paginação, filtrando por sufixo e profundidade.
+async function listarChavesPorPrefixo(prefixo, { sufixo = ".json", apenasRaiz = true } = {}) {
     const chaves = [];
     let continuationToken;
 
@@ -129,12 +118,12 @@ async function listarChavesJsonChamados({
                 continue;
             }
 
-            const nomeArquivo = objeto.Key.slice(prefixo.length);
+            const relativo = objeto.Key.slice(prefixo.length);
 
             if (
-                nomeArquivo &&
-                !nomeArquivo.includes("/") &&
-                nomeArquivo.endsWith(".json")
+                relativo &&
+                (!apenasRaiz || !relativo.includes("/")) &&
+                (!sufixo || relativo.endsWith(sufixo))
             ) {
                 chaves.push(objeto.Key);
             }
@@ -145,7 +134,7 @@ async function listarChavesJsonChamados({
             !resposta.NextContinuationToken
         ) {
             throw new Error(
-                "A listagem de chamados no S3 foi truncada sem cursor."
+                "A listagem de objetos no S3 foi truncada sem cursor."
             );
         }
 
@@ -155,6 +144,27 @@ async function listarChavesJsonChamados({
     } while (continuationToken);
 
     return chaves.sort();
+}
+
+// Lista somente arquivos JSON diretamente na partição de chamados do servidor.
+async function listarChavesJsonChamados({
+    idEmpresa,
+    idAeroporto,
+    token
+}) {
+    const ids = validarIdentificadores(
+        idEmpresa,
+        idAeroporto,
+        token
+    );
+    const prefixo =
+        `03-gold/chamados/${ids.empresa}/` +
+        `${ids.aeroporto}/${ids.token}/`;
+
+    return listarChavesPorPrefixo(prefixo, {
+        sufixo: ".json",
+        apenasRaiz: true
+    });
 }
 
 // Lê a série diária de um servidor na partição empresa/aeroporto/token.
@@ -203,9 +213,54 @@ async function lerDiagnosticoGold({
     return lerJsonS3(chave);
 }
 
+// Lê o JSON atual de um servidor na camada Gold.
+async function lerAtualGold({
+    idEmpresa,
+    idAeroporto,
+    token
+}) {
+    const ids = validarIdentificadores(
+        idEmpresa,
+        idAeroporto,
+        token
+    );
+
+    const chave =
+        `03-gold/atual/` +
+        `${ids.empresa}/` +
+        `${ids.aeroporto}/` +
+        `${ids.token}.json`;
+
+    return lerJsonS3(chave);
+}
+
+// Lê o JSON de processos de um servidor na camada Gold.
+async function lerProcessosGold({
+    idEmpresa,
+    idAeroporto,
+    token
+}) {
+    const ids = validarIdentificadores(
+        idEmpresa,
+        idAeroporto,
+        token
+    );
+
+    const chave =
+        `03-gold/processos/` +
+        `${ids.empresa}/` +
+        `${ids.aeroporto}/` +
+        `${ids.token}.json`;
+
+    return lerJsonS3(chave);
+}
+
 module.exports = {
     lerSerieDiaria,
     lerDiagnosticoGold,
+    lerAtualGold,
+    lerProcessosGold,
+    listarChavesPorPrefixo,
     listarChavesJsonChamados,
     lerJsonS3
 };

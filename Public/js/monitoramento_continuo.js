@@ -296,12 +296,12 @@ function draw() {
 
         var blocos = "";
         if (comps.c) {
-            blocos += '<div class="full' + (outros.length ? ' full-top' : '') + '"><div class="chart-head"><div><h3 id="tit_cpu" style="font-size:14px">CPU (%) · atual ' + s.c + '%</h3><div class="temp">Temperatura: <b id="val_temp" class="' + cls(s.t, T[s.n].t) + '">' + s.t + ' °C</b></div></div>' + legendaHtml("Uso de CPU", "--s1", T[s.n].c, "%") + '</div><div class="chart-box"><canvas id="ch_cpu"></canvas></div></div>';
+            blocos += '<div class="full' + (outros.length ? ' full-top' : '') + '"><div class="chart-head"><div><h3 id="tit_cpu">CPU (%) · atual ' + s.c + '%</h3><div class="temp">Temperatura: <b id="val_temp" class="' + cls(s.t, T[s.n].t) + '">' + s.t + ' °C</b></div></div>' + legendaHtml("Uso de CPU", "--s1", T[s.n].c, "%") + '</div><div class="chart-box"><canvas id="ch_cpu"></canvas></div></div>';
             fila.push({ id: "ch_cpu", nome: "Uso de CPU", d: H[s.n].cpu_pct, thr: T[s.n].c, cor: "--s1", maxY: 100, unit: "%" });
         }
         outros.forEach(function (o, idx) {
             var largo = outros.length % 2 === 1 && idx === outros.length - 1;
-            blocos += '<div' + (largo ? ' class="full"' : '') + '><div class="chart-head"><h3 id="tit_' + o.id + '" style="font-size:14px">' + o.t + '</h3>' + legendaHtml(o.nome, o.cor, o.thr, o.unit) + '</div><div class="chart-box"><canvas id="' + o.id + '"></canvas></div></div>';
+            blocos += '<div' + (largo ? ' class="full"' : '') + '><div class="chart-head"><h3 id="tit_' + o.id + '">' + o.t + '</h3>' + legendaHtml(o.nome, o.cor, o.thr, o.unit) + '</div><div class="chart-box"><canvas id="' + o.id + '"></canvas></div></div>';
             fila.push(o);
         });
 

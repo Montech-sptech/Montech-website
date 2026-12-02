@@ -1,3 +1,4 @@
+<!-- Estrutura visual da dashboard e organização dos elementos de investigação. -->
 <!-- Diagnóstico Técnico: estrutura dos filtros, KPIs, gráficos e tabela de investigação.
      O CSS define o layout; o JavaScript consulta a API e preenche os dados. -->
 
@@ -5,415 +6,345 @@
 <html lang="pt-BR">
 
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MonTech | Diagnóstico Técnico</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MonTech | Diagnóstico Técnico</title>
 
-  <link rel="icon" href="../img/shortLigthLogo.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
-    rel="stylesheet">
+<link rel="icon" href="../img/shortLigthLogo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link
+href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+rel="stylesheet">
 
-  <link rel="stylesheet" href="../css/diagnostico_tecnico.css">
-  <link rel="stylesheet" href="../css/sidebar.css">
-  <script src="../js/sidebar.js" defer></script>
+<link rel="stylesheet" href="../css/sidebar.css">
+<link rel="stylesheet" href="../css/diagnostico_tecnico.css">
 
-  <script src="../js/sidebar.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.js" defer></script>
-  <script src="../js/diagnostico_tecnico.js" defer></script>
+<script src="../js/sidebar.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.js" defer></script>
+<script src="../js/diagnostico_tecnico.js" defer></script>
 </head>
 
 <body>
-  <aside class="sidebar" id="sidebar" aria-label="Menu principal">
-    <div class="sbLogo">
-      <img class="sbLogoLonga" src="../img/logoEscuraMontech.png" alt="MonTech" />
-      <img class="sbLogoCurta" src="../img/logoTipo.png" alt="MonTech" />
-    </div>
+<!-- Sidebar padrão do MonTech -->
+<aside class="sidebar" id="sidebar" aria-label="Menu principal">
+<div class="sbLogo">
+<img class="sbLogoLonga" src="../img/longLigthLogo.svg" alt="MonTech">
+<img class="sbLogoCurta" src="../img/shortLigthLogo.svg" alt="MonTech">
+</div>
 
-    <nav class="sbNav" aria-label="Menu principal">
-      <a class="sbItem" href="#" data-cargos="Administrador,Analista">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-            <path d="m3 10 8-7a2 2 0 0 1 2 0l8 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Dashboard</span>
-      </a>
-      <a class="sbItem" href="gerenciamentoDeUsuarios.html" data-cargos="Administrador">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Usuários</span>
-      </a>
-      <a class="sbItem" href="gerenciamentoDeCargos.html" data-cargos="Administrador">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-            <path d="m9 12 2 2 4-4" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Cargos</span>
-      </a>
-      <a class="sbItem" href="gerenciamentoServidor.html" data-cargos="Administrador,Analista" data-titulo="Gerenciar Servidores">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <ellipse cx="12" cy="5" rx="9" ry="3" />
-            <path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Servidores</span>
-      </a>
-    </nav>
+<nav class="sbNav" aria-label="Navegação">
+<a class="sbItem" href="#" data-cargos="Administrador,Analista">
+<span class="sbIcone">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+stroke-linejoin="round" aria-hidden="true">
+<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+<path d="M3 10 12 3l9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+</svg>
+</span>
+<span class="sbRotulo">Dashboard</span>
+<svg class="sbSeta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<path d="m9 18 6-6-6-6" />
+</svg>
+</a>
 
-    <div class="sbRodape">
-      <button class="sbSair" id="sbSair" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-          <path d="m16 17 5-5-5-5M21 12H9" />
-        </svg>
-        <span class="sbRotulo">Sair</span>
-      </button>
-    </div>
-  </aside>
+<a class="sbItem" href="relatorios.html" data-cargos="Analista">
+<span class="sbIcone">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+stroke-linejoin="round" aria-hidden="true">
+<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+<path d="M14 2v6h6M8 18v-2M12 18v-4M16 18v-6" />
+</svg>
+</span>
+<span class="sbRotulo">Relatórios</span>
+</a>
 
+<a class="sbItem" href="gerenciamentoDeUsuarios.html" data-cargos="Administrador">
+<span class="sbIcone">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+stroke-linejoin="round" aria-hidden="true">
+<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+<circle cx="9" cy="7" r="4" />
+<path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+</svg>
+</span>
+<span class="sbRotulo">Usuários</span>
+</a>
+
+<a class="sbItem" href="gerenciamentoDeCargos.html" data-cargos="Administrador">
+<span class="sbIcone">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+stroke-linejoin="round" aria-hidden="true">
+<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+<path d="m9 12 2 2 4-4" />
+</svg>
+</span>
+<span class="sbRotulo">Cargos</span>
+</a>
+
+<a class="sbItem" href="alertas.html" data-cargos="Administrador,Analista">
+<span class="sbIcone">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+stroke-linejoin="round" aria-hidden="true">
+<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+<path d="M10 21a2 2 0 0 0 4 0" />
+</svg>
+</span>
+<span class="sbRotulo">Alertas</span>
+</a>
+
+<a class="sbItem" href="gerenciamentoServidor.html" data-cargos="Administrador,Analista"
+data-titulo="Gerenciar Servidores">
+<span class="sbIcone">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+stroke-linejoin="round" aria-hidden="true">
+<ellipse cx="12" cy="5" rx="9" ry="3" />
+<path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0" />
+</svg>
+</span>
+<span class="sbRotulo">Servidores</span>
+</a>
+</nav>
+
+<div class="sbRodape">
+<div class="sbRodapeFundo"></div>
+<button class="sbSair" id="sbSair" type="button">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+stroke-linejoin="round" aria-hidden="true">
+<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+</svg>
+<span class="sbRotulo">Sair</span>
+</button>
+</div>
+</aside>
+
+<div class="conteudo-diagnostico">
 <main class="pagina">
+<header class="topo">
+<div class="identificacao">
+<h1>Diagnóstico Técnico</h1>
+<p>Investigue desvios, analise picos e compare os recursos da infraestrutura.</p>
+</div>
 
-  <!-- =====================================
-       CABEÇALHO
-       ===================================== -->
+<div class="aeroporto">
+<strong id="aeroporto-nome">Carregando aeroporto...</strong>
+<span>Granularidade dos dados: 10 segundos</span>
+<small id="ultima-coleta">Última leitura: —</small>
+</div>
+</header>
 
-  <header class="topo">
+<!-- Filtros -->
+<section class="barra-filtros" aria-label="Filtros de investigação">
+<label>Servidor
+<select id="servidor" disabled>
+<option value="">Carregando servidores...</option>
+</select>
+</label>
 
-    <div class="identificacao">
-      <h1>Diagnóstico Técnico</h1>
+<label>Recurso
+<select id="recurso">
+<option value="cpu">CPU</option>
+<option value="temperatura">Temperatura CPU</option>
+<option value="ram">RAM</option>
+<option value="disco">Disco</option>
+<option value="swap">Swap</option>
+<option value="rede">Rede</option>
+</select>
+</label>
 
-      <p>
-        Investigue desvios, analise picos e compare
-        os recursos da infraestrutura.
-      </p>
-    </div>
+<label>Período de investigação
+<select id="periodo">
+<option value="1">Última hora</option>
+<option value="6">Últimas 6 horas</option>
+<option value="24" selected>Últimas 24 horas</option>
+<option value="72">Últimos 3 dias</option>
+<option value="168">Últimos 7 dias</option>
+<option value="data">Data específica</option>
+</select>
+</label>
 
-    <nav class="sbNav" aria-label="Navegação">
-      <a class="sbItem" href="#" data-cargos="Administrador,Analista">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-            <path d="M3 10 12 3l9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Dashboard</span>
-        <svg class="sbSeta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="m9 18 6-6-6-6" />
-        </svg>
-      </a>
+<label id="campo-data" hidden>Data para investigar
+<input type="date" id="data-alvo">
+</label>
+</section>
 
-      <a class="sbItem" href="relatorios.html" data-cargos="Analista">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <path d="M14 2v6h6M8 18v-2M12 18v-4M16 18v-6" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Relatórios</span>
-      </a>
+<div class="contexto-filtros">
+<span id="periodo-ativo">Período: —</span>
+<span id="resolucao">Agrupamento: —</span>
+</div>
 
-      <a class="sbItem" href="gerenciamentoDeUsuarios.html" data-cargos="Administrador">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Usuários</span>
-      </a>
+<p id="status-diagnostico" class="status-diagnostico" role="status" aria-live="polite">
+Aguardando dados...
+</p>
 
-      <a class="sbItem" href="gerenciamentoDeCargos.html" data-cargos="Administrador">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            <path d="m9 12 2 2 4-4" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Cargos</span>
-      </a>
+<p id="erro" class="erro" role="alert" hidden></p>
 
-      <a class="sbItem" href="alertas.html" data-cargos="Administrador,Analista">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-            <path d="M10 21a2 2 0 0 0 4 0" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Alertas</span>
-      </a>
+<!-- Indicadores -->
+<section id="kpis" class="kpis" aria-label="Indicadores do diagnóstico"></section>
 
-      <a class="sbItem" href="gerenciamentoServidor.html" data-cargos="Administrador,Analista"
-        data-titulo="Gerenciar Servidores">
-        <span class="sbIcone">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <ellipse cx="12" cy="5" rx="9" ry="3" />
-            <path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0" />
-          </svg>
-        </span>
-        <span class="sbRotulo">Servidores</span>
-      </a>
-    </nav>
+<!-- Comparação -->
+<section class="painel comparacao-painel">
+<div class="cabecalho-secao">
+<div>
+<h2>Comparação dos seis recursos</h2>
+<p>Curvas de valores máximos por intervalo. Trechos vermelhos indicam ultrapassagens do limite. Clique para
+investigar.</p>
+</div>
+<span class="etiqueta">Mesmo servidor e período</span>
+</div>
 
-    <div class="sbRodape">
-      <div class="sbRodapeFundo"></div>
-      <button class="sbSair" id="sbSair" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-          stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
-        </svg>
-        <span class="sbRotulo">Sair</span>
-      </button>
-    </div>
-  </aside>
+<div id="comparacao" class="comparacao" aria-label="Comparar e selecionar recursos"></div>
+</section>
 
-  <div class="conteudo-diagnostico">
-    <main class="pagina">
-      <header class="topo">
-        <div class="identificacao">
-          <h1>Diagnóstico Técnico</h1>
-          <p>Investigue desvios, analise picos e compare os recursos da infraestrutura.</p>
-        </div>
+<section class="investigacao-grid">
+<!-- Gráfico principal -->
+<section class="painel painel-grafico">
+<div class="topo-analise">
+<div class="descricao-analise">
+<h2 id="titulo-grafico">Evolução temporal do recurso</h2>
+<p id="descricao-grafico">Servidor e limite operacional</p>
+</div>
 
-        <div class="aeroporto">
-          <strong id="aeroporto-nome">Carregando aeroporto...</strong>
-          <span>Granularidade dos dados: 10 segundos</span>
-          <small id="ultima-coleta">Última leitura: —</small>
-        </div>
-      </header>
+<div class="acoes-episodio">
+<div class="campo-episodio">
+<div class="rotulo-episodio">
+<label for="episodio">Episódio de desvio</label>
+<button class="ajuda" type="button"
+data-ajuda="Episódio confirmado por pelo menos 60 segundos consecutivos acima do limite, com leituras não imputadas. Lacunas interrompem a confirmação."
+aria-label="Explicação de episódio">?</button>
+</div>
 
-      <!-- Filtros -->
-      <section class="barra-filtros" aria-label="Filtros de investigação">
-        <label>Servidor
-          <select id="servidor" disabled>
-            <option value="">Carregando servidores...</option>
-          </select>
-        </label>
+<select id="episodio" disabled>
+<option value="">Nenhum selecionado</option>
+</select>
+</div>
 
-        <label>Recurso
-          <select id="recurso">
-            <option value="cpu">CPU</option>
-            <option value="temperatura">Temperatura CPU</option>
-            <option value="ram">RAM</option>
-            <option value="disco">Disco</option>
-            <option value="swap">Swap</option>
-            <option value="rede">Rede</option>
-          </select>
-        </label>
-
-        <label>Período de investigação
-          <select id="periodo">
-            <option value="1">Última hora</option>
-            <option value="6">Últimas 6 horas</option>
-            <option value="24" selected>Últimas 24 horas</option>
-            <option value="72">Últimos 3 dias</option>
-            <option value="168">Últimos 7 dias</option>
-            <option value="data">Data específica</option>
-          </select>
-        </label>
-
-        <label id="campo-data" hidden>Data para investigar
-          <input type="date" id="data-alvo">
-        </label>
-      </section>
-
-      <div class="contexto-filtros">
-        <span id="periodo-ativo">Período: —</span>
-        <span id="resolucao">Agrupamento: —</span>
-      </div>
-
-      <p id="status-diagnostico" class="status-diagnostico" role="status" aria-live="polite">
-        Aguardando dados...
-      </p>
-
-      <p id="erro" class="erro" role="alert" hidden></p>
-
-      <!-- Indicadores -->
-      <section id="kpis" class="kpis" aria-label="Indicadores do diagnóstico"></section>
-
-      <!-- Comparação -->
-      <section class="painel comparacao-painel">
-        <div class="cabecalho-secao">
-          <div>
-            <h2>Comparação dos seis recursos</h2>
-            <p>Curvas de valores máximos por intervalo. Trechos vermelhos indicam ultrapassagens do limite. Clique para
-              investigar.</p>
-          </div>
-          <span class="etiqueta">Mesmo servidor e período</span>
-        </div>
-
-        <div id="comparacao" class="comparacao" aria-label="Comparar e selecionar recursos"></div>
-      </section>
-
-      <section class="investigacao-grid">
-        <!-- Gráfico principal -->
-        <section class="painel painel-grafico">
-          <div class="topo-analise">
-            <div class="descricao-analise">
-              <h2 id="titulo-grafico">Evolução temporal do recurso</h2>
-              <p id="descricao-grafico">Servidor e limite operacional</p>
-            </div>
-
-            <div class="acoes-episodio">
-              <div class="campo-episodio">
-                <div class="rotulo-episodio">
-                  <label for="episodio">Episódio de desvio</label>
-                  <button class="ajuda" type="button"
-                    data-ajuda="Episódio confirmado por pelo menos 60 segundos consecutivos acima do limite, com leituras não imputadas. Lacunas interrompem a confirmação."
-                    aria-label="Explicação de episódio">?</button>
-                </div>
-
-                <select id="episodio" disabled>
-                  <option value="">Nenhum selecionado</option>
-                </select>
-              </div>
-
-              <button id="zoom" class="botao" type="button" disabled>Ampliar</button>
-              <button id="voltar" class="botao" type="button" hidden>Voltar</button>
-            </div>
-          </div>
+<button id="zoom" class="botao" type="button" disabled>Ampliar</button>
+<button id="voltar" class="botao" type="button" hidden>Voltar</button>
+</div>
+</div>
 
 
-          <div class="legenda">
+<div class="legenda">
 
-            <span id="legenda-mediana">
-              <i class="linha azul"></i> Mediana (P50)
+<span id="legenda-mediana">
+<i class="linha azul"></i> Mediana (P50)
 
-              <button class="ajuda" type="button" data-ajuda="Valor central das leituras da janela."
-                aria-label="O que é a mediana?">?</button>
-            </span>
+<button class="ajuda" type="button" data-ajuda="Valor central das leituras da janela."
+aria-label="O que é a mediana?">?</button>
+</span>
 
-            <span id="legenda-percentis">
-              <i class="faixa azul-claro"></i> Faixa P10–P90
+<span id="legenda-percentis">
+<i class="faixa azul-claro"></i> Faixa P10–P90
 
-              <button class="ajuda" type="button"
-                data-ajuda="Faixa que representa aproximadamente os 80% centrais das leituras."
-                aria-label="O que são P10 e P90?">?</button>
-            </span>
+<button class="ajuda" type="button"
+data-ajuda="Faixa que representa aproximadamente os 80% centrais das leituras."
+aria-label="O que são P10 e P90?">?</button>
+</span>
 
-            <span id="legenda-maximo">
-              <i class="linha ciano"></i> Máximo
+<span id="legenda-maximo">
+<i class="linha ciano"></i> Máximo
 
-              <button class="ajuda" type="button" data-ajuda="Maior leitura registrada na janela."
-                aria-label="O que é o máximo?">?</button>
-            </span>
+<button class="ajuda" type="button" data-ajuda="Maior leitura registrada na janela."
+aria-label="O que é o máximo?">?</button>
+</span>
 
-            <span id="legenda-leitura" hidden>
-              <i class="linha azul"></i> Leitura individual
+<span id="legenda-leitura" hidden>
+<i class="linha azul"></i> Leitura individual
 
-              <button class="ajuda" type="button"
-                data-ajuda="Valor individual disponível na camada Gold para um intervalo de 10 segundos."
-                aria-label="O que é uma leitura individual?">?</button>
-            </span>
+<button class="ajuda" type="button"
+data-ajuda="Valor individual disponível na camada Gold para um intervalo de 10 segundos."
+aria-label="O que é uma leitura individual?">?</button>
+</span>
 
-            <span id="legenda-limite">
-              <i class="linha vermelha"></i> Limite operacional
+<span id="legenda-limite">
+<i class="linha vermelha"></i> Limite operacional
 
-              <button class="ajuda" type="button" data-ajuda="Limite de atenção cadastrado para o recurso no MySQL."
-                aria-label="O que é o limite operacional?">?</button>
-            </span>
+<button class="ajuda" type="button" data-ajuda="Limite de atenção cadastrado para o recurso no MySQL."
+aria-label="O que é o limite operacional?">?</button>
+</span>
 
-            <span>
-              <i class="faixa roxa"></i> Episódio
+<span>
+<i class="faixa roxa"></i> Episódio
 
-              <button class="ajuda" type="button" data-ajuda="Faixa temporal de um episódio confirmado."
-                aria-label="O que representa a faixa roxa?">?</button>
-            </span>
+<button class="ajuda" type="button" data-ajuda="Faixa temporal de um episódio confirmado."
+aria-label="O que representa a faixa roxa?">?</button>
+</span>
 
-          </div>
+</div>
 
 
-          <div class="grafico-principal" id="area-grafico">
-            <canvas id="grafico-temporal" role="img" aria-label="Evolução temporal do recurso"></canvas>
-          </div>
+<div class="grafico-principal" id="area-grafico">
+<canvas id="grafico-temporal" role="img" aria-label="Evolução temporal do recurso"></canvas>
+</div>
 
-          <p id="texto-grafico" class="texto-grafico">
-            Clique em um ponto para localizar a janela correspondente na tabela.
-          </p>
+<p id="texto-grafico" class="texto-grafico">
+Clique em um ponto para localizar a janela correspondente na tabela.
+</p>
 
-          <div id="resumo-episodio" class="resumo-episodio" aria-live="polite"></div>
-        </section>
+<div id="resumo-episodio" class="resumo-episodio" aria-live="polite"></div>
+</section>
 
-        <!-- Tabela de investigação -->
-        <aside class="painel painel-tabela">
-          <div class="cabecalho-secao">
-            <div>
-              <h2>Dados detalhados</h2>
-              <p>Mais recentes primeiro. Selecione uma janela para consultar suas métricas.</p>
-            </div>
+<!-- Tabela de investigação -->
+<aside class="painel painel-tabela">
+<div class="cabecalho-secao">
+<div>
+<h2>Dados detalhados</h2>
+<p>Mais recentes primeiro. Selecione uma janela para consultar suas métricas.</p>
+</div>
 
-            <button class="ajuda" type="button"
-              data-ajuda="A tabela contém as mesmas janelas do gráfico. Clique em uma linha para destacar o intervalo correspondente."
-              aria-label="Como funciona a tabela?">?</button>
-          </div>
+<button class="ajuda" type="button"
+data-ajuda="A tabela contém as mesmas janelas do gráfico. Clique em uma linha para destacar o intervalo correspondente."
+aria-label="Como funciona a tabela?">?</button>
+</div>
 
-          <div class="filtros-tabela">
-            <label class="label-busca">Buscar data ou horário
-              <input type="search" id="busca-tabela" placeholder="Ex.: 28/11 ou 21:25" autocomplete="off">
-            </label>
+<div class="filtros-tabela">
+<label class="label-busca">Buscar data ou horário
+<input type="search" id="busca-tabela" placeholder="Ex.: 28/11 ou 21:25" autocomplete="off">
+</label>
 
-            <div class="grupo-filtro-tabela" role="group" aria-label="Filtrar registros">
-              <button id="filtro-todas" class="filtro-tabela ativo" type="button" aria-pressed="true">Todas</button>
-              <button id="filtro-dados" class="filtro-tabela" type="button" aria-pressed="false">Com dados</button>
-              <button id="filtro-acima" class="filtro-tabela" type="button" aria-pressed="false">Pico acima</button>
+<div class="grupo-filtro-tabela" role="group" aria-label="Filtrar registros">
+<button id="filtro-todas" class="filtro-tabela ativo" type="button" aria-pressed="true">Todas</button>
+<button id="filtro-dados" class="filtro-tabela" type="button" aria-pressed="false">Com dados</button>
+<button id="filtro-acima" class="filtro-tabela" type="button" aria-pressed="false">Pico acima</button>
 
-              <button class="ajuda" type="button"
-                data-ajuda="Pico acima mostra janelas que ultrapassaram o limite. Isso não confirma necessariamente um episódio."
-                aria-label="Explicação do filtro Pico acima">?</button>
-            </div>
-          </div>
+<button class="ajuda" type="button"
+data-ajuda="Pico acima mostra janelas que ultrapassaram o limite. Isso não confirma necessariamente um episódio."
+aria-label="Explicação do filtro Pico acima">?</button>
+</div>
+</div>
 
-          <div class="tabela-legenda">
-            <span id="total-registros">— registros</span>
-            <span>Horário ↓ mais recente primeiro</span>
-          </div>
+<div class="tabela-legenda">
+<span id="total-registros">— registros</span>
+<span>Horário ↓ mais recente primeiro</span>
+</div>
 
-          <div class="tabela-scroll" id="tabela-scroll">
-            <table id="tabela-dados">
-              <thead id="cabecalho-tabela"></thead>
-              <tbody id="corpo-tabela"></tbody>
-            </table>
-          </div>
+<div class="tabela-scroll" id="tabela-scroll">
+<table id="tabela-dados">
+<thead id="cabecalho-tabela"></thead>
+<tbody id="corpo-tabela"></tbody>
+</table>
+</div>
 
-          <div class="paginacao">
-            <button id="pagina-anterior" class="botao botao-pequeno" type="button" disabled>Anterior</button>
-            <span id="pagina-atual" aria-live="polite">Página 1 de 1</span>
-            <button id="proxima-pagina" class="botao botao-pequeno" type="button" disabled>Próxima</button>
-          </div>
+<div class="paginacao">
+<button id="pagina-anterior" class="botao botao-pequeno" type="button" disabled>Anterior</button>
+<span id="pagina-atual" aria-live="polite">Página 1 de 1</span>
+<button id="proxima-pagina" class="botao botao-pequeno" type="button" disabled>Próxima</button>
+</div>
 
-          <div id="detalhes-janela" class="detalhes-janela" aria-live="polite">
-            Selecione uma linha para consultar os indicadores.
-          </div>
-        </aside>
-      </section>
+<div id="detalhes-janela" class="detalhes-janela" aria-live="polite">
+Selecione uma linha para consultar os indicadores.
+</div>
+</aside>
+</section>
 
-      <footer class="rodape-ajuda">
-        <strong>Como investigar:</strong>
-        selecione servidor, recurso e período. Escolha um episódio para ampliar e consulte os valores na tabela.
-        Os KPIs consideram todo o período selecionado, mesmo durante o zoom.
-      </footer>
-    </main>
-  </div>
+<footer class="rodape-ajuda">
+<strong>Como investigar:</strong>
+selecione servidor, recurso e período. Escolha um episódio para ampliar e consulte os valores na tabela.
+Os KPIs consideram todo o período selecionado, mesmo durante o zoom.
+</footer>
+</main>
+</div>
 
-  <div id="ajuda-global" class="tooltip-global" role="tooltip" hidden></div>
+<div id="ajuda-global" class="tooltip-global" role="tooltip" hidden></div>
 </body>
-
-</html>

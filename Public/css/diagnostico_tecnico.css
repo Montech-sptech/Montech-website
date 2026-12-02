@@ -34,15 +34,12 @@ body {
 }
 
 .pagina {
-  max-width: 1600px;
-  min-height: 100vh;
-
-  margin-left: var(--largura-sidebar, 240px);
-  padding: 14px 20px;
-
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    min-height: 100vh;
+    padding: 20px 24px;
 }
 
 .pagina h1, .pagina h2, .valor-kpi {

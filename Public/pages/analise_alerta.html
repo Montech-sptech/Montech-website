@@ -234,16 +234,43 @@ Histórico de alertas, identificação de padrões e direcionamento de prioridad
 </div>
 </div>
 
-<div class="filter-group" role="group" aria-labelledby="categoryFilterLabel">
-<span class="filter-label" id="categoryFilterLabel">Categoria</span>
-<div class="segmented-control" id="categoryFilters">
-<button class="segment active" data-type="Todos" type="button">Todas</button>
-<button class="segment" data-type="Acompanhamento" type="button">Atenção</button>
-<button class="segment" data-type="Progressivo" type="button">Progressivo</button>
-<button class="segment" data-type="Crítico" type="button">Crítico</button>
-</div>
-</div>
 </section>
+</div>
+
+<div class="classification-legend" aria-label="Classificações de alertas">
+<button
+class="classification-item"
+type="button"
+data-tone="warning"
+data-name="Atenção"
+data-description="O recurso atingiu o limite de atenção configurado."
+aria-label="Atenção: O recurso atingiu o limite de atenção configurado."
+>
+<span class="classification-dot warning" aria-hidden="true"></span>
+<span class="classification-name">Atenção</span>
+</button>
+<button
+class="classification-item"
+type="button"
+data-tone="progressive"
+data-name="Progressivo"
+data-description="O recurso estava em Atenção e evoluiu até atingir o limite Crítico."
+aria-label="Progressivo: O recurso estava em Atenção e evoluiu até atingir o limite Crítico."
+>
+<span class="classification-dot progressive" aria-hidden="true"></span>
+<span class="classification-name">Progressivo</span>
+</button>
+<button
+class="classification-item"
+type="button"
+data-tone="critical"
+data-name="Crítico"
+data-description="O recurso atingiu diretamente o limite crítico configurado."
+aria-label="Crítico: O recurso atingiu diretamente o limite crítico configurado."
+>
+<span class="classification-dot critical" aria-hidden="true"></span>
+<span class="classification-name">Crítico</span>
+</button>
 </div>
 </header>
 
@@ -252,20 +279,6 @@ Histórico de alertas, identificação de padrões e direcionamento de prioridad
 <!-- <div>
 <h2 id="overviewTitle">Panorama do ambiente</h2>
 <p id="overviewDescription">Total de alertas no período selecionado</p>
-</div> -->
-<!-- <div class="scope-pills">
-<span class="scope-pill">
-<i class="ico" data-icone="calendar" aria-hidden="true"></i>
-<span id="overviewPeriod">—</span>
-</span>
-<span class="scope-pill">
-<i class="ico" data-icone="servidor" aria-hidden="true"></i>
-<span id="overviewServer">—</span>
-</span>
-<span class="scope-pill">
-<i class="ico" data-icone="categoria" aria-hidden="true"></i>
-<span id="overviewCategory">—</span>
-</span>
 </div> -->
 </div>
 
@@ -376,20 +389,6 @@ Uma ocorrência registra um evento no período; não representa necessariamente 
 <h2 id="historyTitle">Evolução histórica de alertas gerados</h2>
 <p id="historyDescription">Tendências mensais para separar crescimento persistente de episódios pontuais.</p>
 </div>
-<div class="scope-pills" id="historyTag">
-<span class="scope-pill">
-<i class="ico" data-icone="calendar" aria-hidden="true"></i>
-<span id="historyPeriod">—</span>
-</span>
-<span class="scope-pill">
-<i class="ico" data-icone="servidor" aria-hidden="true"></i>
-<span id="historyServer">—</span>
-</span>
-<span class="scope-pill">
-<i class="ico" data-icone="categoria" aria-hidden="true"></i>
-<span id="historyCategory">—</span>
-</span>
-</div>
 </div>
 
 <div class="chart-panel history-chart-panel">
@@ -422,33 +421,16 @@ Percentual de uso do recurso que dispara cada nível de alerta (o nível Progres
 </div>
 </section>
 
-<section class="section-block occurrences-section" aria-labelledby="occurrencesTitle">
-<div class="section-heading">
-<div>
-<h2 id="occurrencesTitle">Detalhamento recente das ocorrências</h2>
-<p id="occurrencesDescription">Transições de leitura que originaram alertas de Atenção, Progressivo e Crítico</p>
-</div>
-<span class="panel-subtitle" id="occurrencesCount">—</span>
-</div>
-
-<div class="chart-panel occurrences-panel">
-<div class="occurrences-table-wrap">
-<table class="occurrences-table">
-<thead>
-<tr>
-<th>Data</th>
-<th>Servidor</th>
-<th>Componente</th>
-<th>Transição de uso</th>
-<th>Limites</th>
-<th>Classificação</th>
-</tr>
-</thead>
-<tbody id="occurrencesBody"></tbody>
-</table>
-</div>
-</div>
-</section>
 </main>
+
+<div
+class="classification-tooltip"
+id="classificationTooltip"
+role="tooltip"
+aria-hidden="true"
+>
+<strong id="classificationTooltipTitle"></strong>
+<p id="classificationTooltipText"></p>
+</div>
 </body>
 </html>

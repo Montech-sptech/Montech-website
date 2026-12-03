@@ -17,18 +17,8 @@ const ROTULOS_TIPO = {
   "Crítico": "Crítico"
 };
 
-const CLASSES_TIPO = {
-  "Acompanhamento": "warning",
-  "Progressivo": "progressive",
-  "Crítico": "critical"
-};
-
 function rotuloTipo(tipo) {
   return ROTULOS_TIPO[tipo] || tipo;
-}
-
-function classeTipo(tipo) {
-  return CLASSES_TIPO[tipo] || "warning";
 }
 
 const CORES_SERVIDORES = {
@@ -45,7 +35,6 @@ const CORES_COMPONENTES = {
 
 let periodoSelecionado = 182;
 let servidorSelecionado = "Todos";
-let categoriaSelecionada = "Todos";
 let modoHistorico = "origem";
 
 let graficoComponentes = null;
@@ -58,10 +47,6 @@ let graficoHistorico = null;
 const ICONES = {
   servidor:
     '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
-  calendar:
-    '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
-  categoria:
-    '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
   history:
     '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   subir: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
@@ -357,11 +342,8 @@ function obterAlertasDoPeriodo(dias, deslocamento = 0) {
     const servidorValido =
       servidorSelecionado === "Todos" ||
       alerta.servidor === servidorSelecionado;
-    const categoriaValida =
-      categoriaSelecionada === "Todos" ||
-      alerta.tipo === categoriaSelecionada;
 
-    return dataValida && servidorValido && categoriaValida;
+    return dataValida && servidorValido;
   });
 }
 
@@ -412,12 +394,6 @@ function obterTextoServidor() {
     : `Servidor ${servidorSelecionado}`;
 }
 
-function obterTextoCategoria() {
-  return categoriaSelecionada === "Todos"
-    ? "Todas as categorias"
-    : `Categoria ${rotuloTipo(categoriaSelecionada)}`;
-}
-
 const formatadorNumero = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 
 function formatarNumero(valor) {
@@ -455,7 +431,6 @@ function lerCorCss(variavel, reserva) {
 function atualizarDescricao() {
   const textoPeriodo = obterTextoPeriodo(periodoSelecionado);
   const textoServidor = obterTextoServidor();
-  const textoCategoria = obterTextoCategoria();
 
   const janelaAtual = calcularJanela(periodoSelecionado, 0);
   const janelaAnterior = calcularJanela(periodoSelecionado, 1);
@@ -472,22 +447,11 @@ function atualizarDescricao() {
       : `Servidor ${servidorSelecionado}`
   );
 
-  // Panorama: período, servidor e categoria em destaque.
-  definirTexto("overviewPeriod", textoPeriodo);
-  definirTexto("overviewServer", textoServidor);
-  definirTexto("overviewCategory", textoCategoria);
-
   // Gráficos.
-  const complementoCategoria = categoriaSelecionada === "Todos"
-    ? ""
-    : `, ${textoCategoria.toLowerCase()}`;
   definirTexto(
     "componentDescription",
-    `${textoServidor}${complementoCategoria}, ${textoPeriodo.toLowerCase()}`
+    `${textoServidor}, ${textoPeriodo.toLowerCase()}`
   );
-  definirTexto("historyPeriod", textoPeriodo);
-  definirTexto("historyServer", textoServidor);
-  definirTexto("historyCategory", textoCategoria);
 }
 
 function ajustarTendencia(tendencia, nomeIcone, texto) {
@@ -728,15 +692,15 @@ function atualizarRanking(lista) {
       <span class="ranking-position">0${indice + 1}</span>
       <div class="ranking-name">
         <strong>${obterNomeCurtoComponente(item.componente)}</strong>
+        <span class="server-meta" style="--pill-color: ${corServidor}">
+          ${icone("servidor")}Servidor ${item.servidor}
+        </span>
       </div>
       <div class="ranking-count">
         <strong>${item.total}</strong>
         <span>${item.total === 1 ? "ocorrência" : "ocorrências"}</span>
       </div>
-      <div class="ranking-meta">
-        <span class="server-meta" style="--pill-color: ${corServidor}">
-          ${icone("servidor")}Servidor ${item.servidor}
-        </span>
+      <div class="ranking-types">
         <span class="type-pill warning">${rotuloTipo("Acompanhamento")} <b>${item.acompanhamento}</b></span>
         <span class="type-pill progressive">${rotuloTipo("Progressivo")} <b>${item.progressivo}</b></span>
         <span class="type-pill critical">${rotuloTipo("Crítico")} <b>${item.critico}</b></span>
@@ -951,9 +915,6 @@ function contarAlertasNoIntervalo(lista, inicio, fim) {
 
 function atualizarLegendaHistorico() {
   const legenda = document.getElementById("historyLegend");
-  const sufixoCategoria = categoriaSelecionada === "Todos"
-    ? ""
-    : ` (${rotuloTipo(categoriaSelecionada)})`;
 
   if (modoHistorico === "categoria") {
     legenda.innerHTML = `
@@ -964,7 +925,7 @@ function atualizarLegendaHistorico() {
 
     definirTexto(
       "historyDescription",
-      `Evolução dos alertas por classificação em ${obterTextoServidor().toLowerCase()}${sufixoCategoria}.`
+      `Evolução dos alertas por classificação em ${obterTextoServidor().toLowerCase()}.`
     );
     return;
   }
@@ -978,7 +939,7 @@ function atualizarLegendaHistorico() {
 
     definirTexto(
       "historyDescription",
-      `Comparação da quantidade de alertas gerados por servidor${sufixoCategoria}.`
+      "Comparação da quantidade de alertas gerados por servidor."
     );
   } else {
     legenda.innerHTML = `
@@ -989,7 +950,7 @@ function atualizarLegendaHistorico() {
 
     definirTexto(
       "historyDescription",
-      `Evolução dos alertas por componente do servidor ${servidorSelecionado}${sufixoCategoria}.`
+      `Evolução dos alertas por componente do servidor ${servidorSelecionado}.`
     );
   }
 }
@@ -1165,9 +1126,11 @@ function atualizarLegendaLimites() {
       .map((limite) => `
         <div class="limit-row">
           <span class="limit-component">${limite.componente}</span>
-          <span class="limit-chip warning">${rotuloTipo("Acompanhamento")} <b>${limite.limiteAtencao}%</b></span>
-          <span class="limit-chip progressive">${rotuloTipo("Progressivo")} <b>${limite.limiteAtencao}% → ${limite.limiteCritico}%</b></span>
-          <span class="limit-chip critical">${rotuloTipo("Crítico")} <b>${limite.limiteCritico}%</b></span>
+          <div class="limit-types">
+            <span class="limit-chip warning">${rotuloTipo("Acompanhamento")} <b>${limite.limiteAtencao}%</b></span>
+            <span class="limit-chip progressive">${rotuloTipo("Progressivo")} <b>${limite.limiteAtencao}% → ${limite.limiteCritico}%</b></span>
+            <span class="limit-chip critical">${rotuloTipo("Crítico")} <b>${limite.limiteCritico}%</b></span>
+          </div>
         </div>
       `)
       .join("");
@@ -1179,77 +1142,6 @@ function atualizarLegendaLimites() {
       </div>
     `;
   }).join("");
-}
-
-// ------------------------------------------------------------
-// 6.2 TABELA DE OCORRÊNCIAS RECENTES CLASSIFICADAS
-// ------------------------------------------------------------
-
-function formatarTransicaoUso(alerta) {
-  if (
-    alerta.valorAnterior !== undefined &&
-    alerta.valorAnterior !== null &&
-    alerta.valorAtual !== undefined &&
-    alerta.valorAtual !== null
-  ) {
-    return `${formatarNumero(alerta.valorAnterior)}% → ${formatarNumero(alerta.valorAtual)}%`;
-  }
-
-  if (alerta.valorAtual !== undefined && alerta.valorAtual !== null) {
-    return `${formatarNumero(alerta.valorAtual)}%`;
-  }
-
-  return "Registro histórico";
-}
-
-function atualizarTabelaOcorrencias(lista) {
-  const corpo = document.getElementById("occurrencesBody");
-  if (!corpo) return;
-
-  const ordenadas = lista
-    .slice()
-    .sort((a, b) => b.data - a.data);
-
-  const recentes = ordenadas.slice(0, 12);
-
-  definirTexto(
-    "occurrencesCount",
-    ordenadas.length === 0
-      ? "0 ocorrências"
-      : `Exibindo ${recentes.length} de ${ordenadas.length} ocorrências`
-  );
-
-  if (recentes.length === 0) {
-    corpo.innerHTML = '<tr><td colspan="6" class="occurrences-empty">Nenhuma ocorrência encontrada para os filtros selecionados.</td></tr>';
-    return;
-  }
-
-  corpo.innerHTML = recentes
-    .map((alerta) => {
-      const corServidor = CORES_SERVIDORES[alerta.servidor] || "";
-      const limite = obterLimiteComponente(alerta.servidor, alerta.componente);
-      const textoLimites = limite
-        ? `${limite.limiteAtencao}% / ${limite.limiteCritico}%`
-        : "—";
-
-      return `
-        <tr>
-          <td>${formatarData(alerta.data)}</td>
-          <td>
-            <span class="server-meta" style="--pill-color: ${corServidor}">
-              ${icone("servidor")}Servidor ${alerta.servidor}
-            </span>
-          </td>
-          <td>${obterNomeCurtoComponente(alerta.componente)}</td>
-          <td class="transition-text">${formatarTransicaoUso(alerta)}</td>
-          <td class="limits-inline">${textoLimites}</td>
-          <td>
-            <span class="type-pill ${classeTipo(alerta.tipo)}">${rotuloTipo(alerta.tipo)}</span>
-          </td>
-        </tr>
-      `;
-    })
-    .join("");
 }
 
 // ------------------------------------------------------------
@@ -1266,7 +1158,162 @@ function atualizarDashboard() {
   atualizarGraficoComponentes(alertasAtuais);
   atualizarGraficoHistorico(alertasAtuais);
   atualizarLegendaLimites();
-  atualizarTabelaOcorrencias(alertasAtuais);
+}
+
+function configurarLegendaClassificacoes() {
+  const itens = document.querySelectorAll(".classification-item");
+  const tooltip = document.getElementById("classificationTooltip");
+  const titulo = document.getElementById("classificationTooltipTitle");
+  const texto = document.getElementById("classificationTooltipText");
+
+  if (!itens.length || !tooltip || !titulo || !texto) return;
+
+  let timerFechamento = null;
+  let itemAtual = null;
+  let origemToque = false;
+  let ponteiroNoTooltip = false;
+
+  function estaAberto() {
+    return tooltip.classList.contains("is-open");
+  }
+
+  function cancelarFechamento() {
+    if (timerFechamento !== null) {
+      clearTimeout(timerFechamento);
+      timerFechamento = null;
+    }
+  }
+
+  function posicionarTooltip() {
+    if (!estaAberto() || !itemAtual) return;
+
+    const margem = 8;
+    const espaco = 8;
+    const areaItem = itemAtual.getBoundingClientRect();
+    const largura = tooltip.offsetWidth;
+    const altura = tooltip.offsetHeight;
+
+    let esquerda = areaItem.left + areaItem.width / 2 - largura / 2;
+    esquerda = Math.max(margem, Math.min(esquerda, window.innerWidth - largura - margem));
+
+    let topo = areaItem.bottom + espaco;
+
+    if (topo + altura > window.innerHeight - margem && areaItem.top - espaco - altura >= margem) {
+      topo = areaItem.top - espaco - altura;
+    }
+
+    topo = Math.max(margem, Math.min(topo, window.innerHeight - altura - margem));
+
+    tooltip.style.left = `${esquerda}px`;
+    tooltip.style.top = `${topo}px`;
+  }
+
+  function abrirTooltip(item) {
+    cancelarFechamento();
+
+    itemAtual = item;
+    titulo.textContent = item.dataset.name;
+    texto.textContent = item.dataset.description;
+    tooltip.dataset.tone = item.dataset.tone;
+    tooltip.classList.add("is-open");
+    tooltip.setAttribute("aria-hidden", "false");
+    posicionarTooltip();
+  }
+
+  function fecharTooltip() {
+    cancelarFechamento();
+
+    if (!estaAberto()) return;
+
+    tooltip.classList.remove("is-open");
+    tooltip.setAttribute("aria-hidden", "true");
+    itemAtual = null;
+  }
+
+  function agendarFechamento() {
+    cancelarFechamento();
+
+    timerFechamento = setTimeout(() => {
+      timerFechamento = null;
+      fecharTooltip();
+    }, 140);
+  }
+
+  itens.forEach((item) => {
+    item.addEventListener("pointerdown", (event) => {
+      origemToque = event.pointerType === "touch";
+    });
+
+    item.addEventListener("keydown", () => {
+      origemToque = false;
+    });
+
+    item.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "touch") return;
+      abrirTooltip(item);
+    });
+
+    item.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "touch") return;
+      agendarFechamento();
+    });
+
+    item.addEventListener("focus", () => {
+      if (!origemToque) abrirTooltip(item);
+    });
+
+    item.addEventListener("blur", () => {
+      if (!ponteiroNoTooltip) agendarFechamento();
+    });
+
+    item.addEventListener("click", (event) => {
+      event.stopPropagation();
+
+      if (event.detail === 0 && !origemToque) return;
+
+      if (origemToque) {
+        if (estaAberto() && itemAtual === item) {
+          fecharTooltip();
+        } else {
+          abrirTooltip(item);
+        }
+        return;
+      }
+
+      abrirTooltip(item);
+    });
+  });
+
+  tooltip.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "touch") return;
+    ponteiroNoTooltip = true;
+    cancelarFechamento();
+  });
+
+  tooltip.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "touch") return;
+    ponteiroNoTooltip = false;
+    agendarFechamento();
+  });
+
+  tooltip.addEventListener("pointerdown", cancelarFechamento);
+  tooltip.addEventListener("click", (event) => {
+    event.stopPropagation();
+    cancelarFechamento();
+  });
+
+  document.addEventListener("click", () => {
+    if (!estaAberto()) return;
+    fecharTooltip();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !estaAberto()) return;
+    fecharTooltip();
+  });
+
+  window.addEventListener("resize", posicionarTooltip);
+  window.addEventListener("scroll", posicionarTooltip, true);
 }
 
 // ------------------------------------------------------------
@@ -1276,7 +1323,6 @@ function atualizarDashboard() {
 function configurarFiltros() {
   const botoesPeriodo = document.querySelectorAll("#periodFilters .segment");
   const botoesServidor = document.querySelectorAll("#serverFilters .segment");
-  const botoesCategoria = document.querySelectorAll("#categoryFilters .segment");
   const botoesModoHistorico = document.querySelectorAll("#historyModeFilters .segment");
 
   botoesPeriodo.forEach((botao) => {
@@ -1295,17 +1341,6 @@ function configurarFiltros() {
       servidorSelecionado = botao.dataset.server;
 
       botoesServidor.forEach((item) => item.classList.remove("active"));
-      botao.classList.add("active");
-
-      atualizarDashboard();
-    });
-  });
-
-  botoesCategoria.forEach((botao) => {
-    botao.addEventListener("click", () => {
-      categoriaSelecionada = botao.dataset.type;
-
-      botoesCategoria.forEach((item) => item.classList.remove("active"));
       botao.classList.add("active");
 
       atualizarDashboard();
@@ -1331,6 +1366,7 @@ function configurarFiltros() {
 
 function iniciarDashboard() {
   hidratarIcones();
+  configurarLegendaClassificacoes();
   configurarFiltros();
   atualizarDashboard();
 }

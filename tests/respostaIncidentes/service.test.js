@@ -124,7 +124,7 @@ test("mapeia severidades e limita os chamados aos ultimos 90 dias", async t => {
     );
 });
 
-test("soma a uniao dos intervalos por servidor sem ocultar outros servidores", () => {
+test("soma a uniao dos intervalos entre servidores e respeita a selecao", () => {
     const inicio = new Date("2026-12-03T13:00:00Z");
     const incidente = (idServidor, inicioMinuto, fimMinuto) => ({
         idServidor,
@@ -132,21 +132,28 @@ test("soma a uniao dos intervalos por servidor sem ocultar outros servidores", (
         duracaoMinutos: fimMinuto - inicioMinuto
     });
 
+    const incidentes = [
+        incidente(7, 0, 120),
+        incidente(7, 0, 120),
+        incidente(8, 0, 120),
+        incidente(8, 180, 240)
+    ];
+
     assert.equal(
-        somarDuracoesSemSobreposicao([
-            incidente(7, 0, 120),
-            incidente(7, 0, 120)
-        ]),
+        somarDuracoesSemSobreposicao(incidentes),
+        180
+    );
+    assert.equal(
+        somarDuracoesSemSobreposicao(
+            incidentes.filter(incidente => incidente.idServidor === 7)
+        ),
         120
     );
     assert.equal(
-        somarDuracoesSemSobreposicao([
-            incidente(7, 0, 120),
-            incidente(7, 0, 120),
-            incidente(7, 60, 180),
-            incidente(8, 0, 120)
-        ]),
-        300
+        somarDuracoesSemSobreposicao(
+            incidentes.filter(incidente => incidente.idServidor === 8)
+        ),
+        180
     );
 });
 
@@ -249,6 +256,10 @@ test("controller consulta somente servidores autorizados e nao retorna tokens", 
         ),
         [7]
     );
+    assert.deepEqual(resposta.body.servidores, [{
+        idServidor: 7,
+        nomeServidor: "Servidor autorizado"
+    }]);
     assert.equal(
         JSON.stringify(resposta.body).includes("TOKEN_PRIVADO"),
         false

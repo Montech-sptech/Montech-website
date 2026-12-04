@@ -38,6 +38,7 @@ var dashboardCarregada = false;
 var requisicaoEmAndamento = false;
 var erroAtualizacao = null;
 var quantidadeServidores = 0;
+var idServidorSelecionado = null;
 var nomeAeroportoAtual = "Aeroporto";
 
 // ===== Utilitários =====
@@ -51,6 +52,8 @@ function selecionarIncidentes(
       incidente.inicio >= dataInicio && incidente.inicio <= dataFim;
     return (
       dentroDaJanela &&
+      (idServidorSelecionado === null ||
+        incidente.idServidor === idServidorSelecionado) &&
       (severidadeSelecionada === "todas" ||
         incidente.severidade === severidadeSelecionada)
     );
@@ -198,6 +201,27 @@ function lerFiltros() {
     dias: parseInt(document.getElementById("filtroPeriodo").value, 10),
     severidade: document.getElementById("filtroSeveridade").value,
   };
+}
+function atualizarFiltroServidores(servidoresDisponiveis) {
+  var seletor = document.getElementById("filtroServidor");
+  var idAnterior = seletor.value;
+  seletor.options.length = 1;
+
+  servidoresDisponiveis.forEach(function (servidor) {
+    var opcao = document.createElement("option");
+    opcao.value = String(servidor.idServidor);
+    opcao.textContent = servidor.nomeServidor;
+    seletor.appendChild(opcao);
+  });
+
+  var servidorAnteriorDisponivel = servidoresDisponiveis.some(
+    function (servidor) {
+      return String(servidor.idServidor) === idAnterior;
+    },
+  );
+  seletor.value = servidorAnteriorDisponivel ? idAnterior : "todos";
+  idServidorSelecionado =
+    seletor.value === "todos" ? null : Number(seletor.value);
 }
 
 // ===== Gráficos =====
@@ -1269,8 +1293,8 @@ function renderizarKpis(dias, severidade) {
       : "Horas em estado crítico";
   var detalheHoras =
     severidade === "atencao"
-      ? "Tempo de atenção por servidor, sem duplicar períodos sobrepostos"
-      : "Tempo crítico por servidor, sem duplicar períodos sobrepostos";
+      ? "Duração da condição de atenção; períodos sobrepostos contam uma vez"
+      : "Duração da condição crítica; períodos sobrepostos contam uma vez";
   var cartoes = [
     {
       rotulo: "Incidentes no período",
@@ -1460,6 +1484,7 @@ function normalizarRespostaAPI(resposta) {
   if (
     !resposta ||
     !Array.isArray(resposta.incidentes) ||
+    !Array.isArray(resposta.servidores) ||
     !Number.isSafeInteger(resposta.atualizadoEm) ||
     !Number.isSafeInteger(resposta.totalServidores) ||
     resposta.totalServidores < 0 ||
@@ -1471,11 +1496,35 @@ function normalizarRespostaAPI(resposta) {
     throw criarErroDashboard("dados");
   }
 
+  var idsServidores = new Set();
+  var servidoresNormalizados = resposta.servidores.map(function (servidor) {
+    if (
+      !servidor ||
+      !Number.isSafeInteger(servidor.idServidor) ||
+      servidor.idServidor <= 0 ||
+      typeof servidor.nomeServidor !== "string" ||
+      !servidor.nomeServidor.trim() ||
+      idsServidores.has(servidor.idServidor)
+    ) {
+      throw criarErroDashboard("dados");
+    }
+
+    idsServidores.add(servidor.idServidor);
+    return {
+      idServidor: servidor.idServidor,
+      nomeServidor: servidor.nomeServidor,
+    };
+  });
+  if (servidoresNormalizados.length !== resposta.totalServidores) {
+    throw criarErroDashboard("dados");
+  }
+
   var dadosNormalizados = resposta.incidentes.map(function (incidente) {
     if (
       !incidente ||
       !Number.isSafeInteger(incidente.idServidor) ||
       incidente.idServidor <= 0 ||
+      !idsServidores.has(incidente.idServidor) ||
       !Number.isSafeInteger(incidente.dtInicio) ||
       (incidente.dtFim !== null &&
         (!Number.isSafeInteger(incidente.dtFim) ||
@@ -1517,6 +1566,7 @@ function normalizarRespostaAPI(resposta) {
 
   return {
     incidentes: dadosNormalizados,
+    servidores: servidoresNormalizados,
     atualizadoEm: resposta.atualizadoEm,
     totalServidores: resposta.totalServidores,
     nomeAeroporto:
@@ -1574,6 +1624,7 @@ async function atualizarDadosDashboard() {
 
     var dados = normalizarRespostaAPI(dadosAPI);
     incidentes = dados.incidentes;
+    atualizarFiltroServidores(dados.servidores);
     DATA_FIM = new Date(dados.atualizadoEm);
     ULTIMA_BUSCA_DADOS = dados.atualizadoEm;
     quantidadeServidores = dados.totalServidores;
@@ -1629,6 +1680,13 @@ document
 document
   .getElementById("filtroSeveridade")
   .addEventListener("change", renderizarTudo);
+document
+  .getElementById("filtroServidor")
+  .addEventListener("change", function () {
+    idServidorSelecionado =
+      this.value === "todos" ? null : Number(this.value);
+    renderizarTudo();
+  });
 document
   .getElementById("tentarNovamenteDashboard")
   .addEventListener("click", atualizarDadosDashboard);

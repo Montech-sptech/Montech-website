@@ -65,6 +65,10 @@ async function listar(req, res) {
       idAeroporto,
       nomeAeroporto: servidoresValidos[0]?.nomeAeroporto || null,
       totalServidores: resultado.totalServidores,
+      servidores: servidoresValidos.map((servidor) => ({
+        idServidor: servidor.idServidor,
+        nomeServidor: servidor.nomeServidor,
+      })),
       atualizadoEm: resultado.atualizadoEm,
       incidentes: resultado.incidentes,
     });

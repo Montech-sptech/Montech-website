@@ -2,10 +2,13 @@
 
 const express = require("express");
 const controller = require("../controllers/respostaIncidentesController");
-const { verificarSessao } = require("../middleware/autenticacaoDiagnostico");
+const {
+  verificarPermissaoDashboard,
+  PERMISSAO_GERENCIAL,
+} = require("../middleware/autenticacaoDiagnostico");
 
 const router = express.Router();
-router.use(verificarSessao);
+router.use(verificarPermissaoDashboard(PERMISSAO_GERENCIAL));
 
 router.get("/dados", controller.listar);
 

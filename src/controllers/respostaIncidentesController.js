@@ -57,6 +57,7 @@ async function listar(req, res) {
       idEmpresa,
       idAeroporto,
       servidores: servidoresValidos,
+      incluirContexto: true,
     });
 
     res.set("Cache-Control", "no-store");

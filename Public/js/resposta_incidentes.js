@@ -171,7 +171,13 @@ function formatarIntervaloDatas(inicio, fim) {
 }
 // Variação sempre em % relativo (ou duração, no tempo mediano). Em todos os indicadores, aumentar é pior.
 // classeForcada é opcional; sem ela, a cor acompanha a mudança frente ao período anterior.
-function montarVariacao(atual, anterior, tipo, classeForcada) {
+function montarVariacao(
+  atual,
+  anterior,
+  tipo,
+  classeForcada,
+  textoSemBase,
+) {
   if (
     atual === null ||
     anterior === null ||
@@ -179,7 +185,10 @@ function montarVariacao(atual, anterior, tipo, classeForcada) {
   ) {
     return {
       classe: "neutro",
-      html: '<span class="variacao neutro">sem base de comparação</span>',
+      html:
+        '<span class="variacao neutro">' +
+        (textoSemBase || "sem base de comparação") +
+        "</span>",
     };
   }
   var diferenca = atual - anterior;
@@ -769,6 +778,8 @@ function desenharGraficoDeTurnos(dias, severidade) {
           valoresAtuais[posicao],
           valoresAnteriores[posicao],
           "percentual",
+          null,
+          "sem comparação",
         ).html +
         "</div>"
       );

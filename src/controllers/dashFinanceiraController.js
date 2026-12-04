@@ -73,7 +73,14 @@ function baixarRelatorio(req, res) {
         return;
       }
 
-      if (erro && (erro.code === "NoSuchKey" || erro.code === "NotFound" || erro.statusCode === 404)) {
+      if (
+        erro &&
+        (erro.code === "NoSuchKey" ||
+          erro.code === "NotFound" ||
+          erro.name === "NoSuchKey" ||
+          erro.statusCode === 404 ||
+          erro.$metadata?.httpStatusCode === 404)
+      ) {
         res.status(404).send("Relatorio nao encontrado para o periodo solicitado.");
         return;
       }

@@ -7,8 +7,15 @@ const s3Service = require("./s3Service");
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const HISTORICO_MS = 90 * 24 * 60 * 60 * 1000;
+const HISTORICO_MAXIMO_MS = 365 * 24 * 60 * 60 * 1000;
 const LEITURAS_CONCORRENTES = 8;
 const cache = new Map();
+// Gold `nomeCodigo` uses the existing MySQL component codes.
+const COMPONENTES = {
+  UsoCPU_Geral: "CPU",
+  UsoRAM: "RAM",
+  UsoDisco: "Armazenamento",
+};
 
 function validarId(valor, nome) {
   if (!Number.isSafeInteger(valor) || valor <= 0) {
@@ -73,6 +80,25 @@ function validarChamado(chamado, chave, servidor, contexto) {
     throw new Error("Indicador de reincidencia invalido.");
   }
 
+  for (const campo of ["limiteAtencao", "limiteCritico"]) {
+    if (
+      chamado[campo] !== undefined &&
+      chamado[campo] !== null &&
+      (typeof chamado[campo] !== "number" ||
+        !Number.isFinite(chamado[campo]))
+    ) {
+      throw new Error(`Limite ${campo} do chamado invalido.`);
+    }
+  }
+
+  if (
+    chamado.unidadeMedida !== undefined &&
+    chamado.unidadeMedida !== null &&
+    typeof chamado.unidadeMedida !== "string"
+  ) {
+    throw new Error("Unidade de medida do chamado invalida.");
+  }
+
   if (
     chamado.idServidor !== null &&
     (!Number.isSafeInteger(chamado.idServidor) ||
@@ -81,24 +107,41 @@ function validarChamado(chamado, chave, servidor, contexto) {
     throw new Error("O chamado pertence a outro servidor.");
   }
 
-  const severidadePorTipo = {
-    ATENCAO: "atencao",
-    CRITICO: "critico",
-    PROGRESSIVO: "critico",
-  };
-  const severidade = severidadePorTipo[chamado.tipoChamado];
+  let componente = null;
+  if (chamado.nomeCodigo !== undefined && chamado.nomeCodigo !== null) {
+    if (typeof chamado.nomeCodigo !== "string") {
+      throw new Error("Codigo de componente do chamado invalido.");
+    }
+
+    componente = COMPONENTES[chamado.nomeCodigo] || null;
+  }
+
+  // O exemplo de PROGRESSIVO representa o escalonamento para estado crítico.
+  const severidade = chamado.tipoChamado === "ATENCAO" ? "atencao" : "critico";
 
   return {
     idServidor: servidor.idServidor,
+    nomeServidor: servidor.nomeServidor,
     dtInicio: chamado.dtInicio,
     dtFim: chamado.dtFim,
     severidade,
+    tipoChamado: chamado.tipoChamado,
     statusChamado: chamado.statusChamado,
     reincidente: chamado.reincidente,
+    componente,
+    limiteAtencao: chamado.limiteAtencao ?? null,
+    limiteCritico: chamado.limiteCritico ?? null,
+    unidadeMedida: chamado.unidadeMedida ?? null,
   };
 }
 
-async function carregarIncidentes(contexto, servidores, agora) {
+async function carregarIncidentes(
+  contexto,
+  servidores,
+  agora,
+  historicoMs,
+  incluirContexto,
+) {
   const listas = await Promise.all(
     servidores.map(async (servidor) => ({
       servidor,
@@ -113,6 +156,7 @@ async function carregarIncidentes(contexto, servidores, agora) {
     chaves.map((chave) => ({ servidor, chave })),
   );
   const incidentes = [];
+  let totalArquivos = 0;
 
   for (
     let inicioLote = 0;
@@ -128,9 +172,10 @@ async function carregarIncidentes(contexto, servidores, agora) {
           return null;
         }
 
+        totalArquivos++;
         const validado = validarChamado(chamado, chave, servidor, contexto);
 
-        return validado.dtInicio >= agora - HISTORICO_MS ? validado : null;
+        return validado.dtInicio >= agora - historicoMs ? validado : null;
       }),
     );
 
@@ -140,13 +185,30 @@ async function carregarIncidentes(contexto, servidores, agora) {
   incidentes.sort((a, b) => a.dtInicio - b.dtInicio);
 
   return {
-    incidentes,
+    incidentes: incluirContexto
+      ? incidentes
+      : incidentes.map(
+        ({ dtInicio, dtFim, severidade, statusChamado, reincidente }) => ({
+          dtInicio,
+          dtFim,
+          severidade,
+          statusChamado,
+          reincidente,
+        }),
+      ),
     totalServidores: servidores.length,
+    totalArquivos,
     atualizadoEm: Date.now(),
   };
 }
 
-async function listarIncidentes({ idEmpresa, idAeroporto, servidores }) {
+async function listarIncidentes({
+  idEmpresa,
+  idAeroporto,
+  servidores,
+  historicoMs = HISTORICO_MS,
+  incluirContexto = false,
+}) {
   const contexto = {
     idEmpresa: validarId(idEmpresa, "Empresa"),
     idAeroporto: validarId(idAeroporto, "Aeroporto"),
@@ -154,6 +216,14 @@ async function listarIncidentes({ idEmpresa, idAeroporto, servidores }) {
 
   if (!Array.isArray(servidores)) {
     throw new Error("Lista de servidores invalida.");
+  }
+
+  if (
+    !Number.isSafeInteger(historicoMs) ||
+    historicoMs <= 0 ||
+    historicoMs > HISTORICO_MAXIMO_MS
+  ) {
+    throw new Error("Periodo de historico invalido.");
   }
 
   const servidoresValidados = servidores.map((servidor) => ({
@@ -178,6 +248,8 @@ async function listarIncidentes({ idEmpresa, idAeroporto, servidores }) {
   const chaveCache = [
     contexto.idEmpresa,
     contexto.idAeroporto,
+    historicoMs,
+    incluirContexto,
     servidoresOrdenados
       .map((servidor) => `${servidor.idServidor}:${servidor.token}`)
       .join(","),
@@ -189,7 +261,13 @@ async function listarIncidentes({ idEmpresa, idAeroporto, servidores }) {
     return entradaCache.promessa;
   }
 
-  const promessa = carregarIncidentes(contexto, servidoresOrdenados, agora);
+  const promessa = carregarIncidentes(
+    contexto,
+    servidoresOrdenados,
+    agora,
+    historicoMs,
+    incluirContexto,
+  );
   cache.set(chaveCache, {
     expiraEm: agora + CACHE_TTL_MS,
     promessa,

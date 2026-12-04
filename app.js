@@ -28,6 +28,7 @@ var incidenteRouter = require("./src/routes/incidentes");
 var monitoramentoContinuoRouter = require("./src/routes/monitoramentoContinuo");
 var dashFinanceiraRouter = require("./src/routes/dashFinanceiraRoutes");
 var respostaIncidentesRouter = require("./src/routes/respostaIncidentes");
+var analiseAlertasRouter = require("./src/routes/analiseAlertas");
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -67,6 +68,7 @@ app.use("/monitoramentoContinuo", monitoramentoContinuoRouter);
 app.use("/diagnosticoTecnico", diagnosticoTecnicoRouter);
 app.use("/dashFinanceira", dashFinanceiraRouter);
 app.use("/respostaIncidentes", respostaIncidentesRouter);
+app.use("/analiseAlertas", analiseAlertasRouter);
 // app.use("/incidentes", incidenteRouter);
 
 app.listen(PORTA_APP, function () {

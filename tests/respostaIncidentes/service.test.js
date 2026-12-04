@@ -22,7 +22,11 @@ function criarChamado({
     tipoChamado,
     dtInicio,
     dtFim,
-    statusChamado
+    statusChamado,
+    nomeCodigo,
+    limiteAtencao,
+    limiteCritico,
+    unidadeMedida
 }) {
     return {
         versao: 1,
@@ -35,7 +39,11 @@ function criarChamado({
         token: "TOKEN_TESTE_INCIDENTES",
         dtInicio,
         dtFim,
-        reincidente: false
+        reincidente: false,
+        limiteAtencao: limiteAtencao ?? null,
+        limiteCritico: limiteCritico ?? null,
+        unidadeMedida: unidadeMedida ?? null,
+        ...(nomeCodigo ? { nomeCodigo } : {})
     };
 }
 
@@ -118,8 +126,15 @@ test("mapeia severidades e limita os chamados aos ultimos 90 dias", async t => {
         "critico"
     );
     assert.equal(resultado.incidentes.length, 3);
-    assert.ok(
-        resultado.incidentes.every(incidente => incidente.idServidor === 7)
+    assert.deepEqual(
+        Object.keys(resultado.incidentes[0]),
+        [
+            "dtInicio",
+            "dtFim",
+            "severidade",
+            "statusChamado",
+            "reincidente"
+        ]
     );
     assert.equal(
         Object.prototype.hasOwnProperty.call(
@@ -130,37 +145,95 @@ test("mapeia severidades e limita os chamados aos ultimos 90 dias", async t => {
     );
 });
 
-test("soma a uniao dos intervalos entre servidores e respeita a selecao", () => {
-    const inicio = new Date("2026-12-03T13:00:00Z");
-    const incidente = (idServidor, inicioMinuto, fimMinuto) => ({
-        idServidor,
-        inicio: new Date(inicio.getTime() + inicioMinuto * 60000),
-        duracaoMinutos: fimMinuto - inicioMinuto
+test("analise de alertas recebe componente validado e identidade do servidor", async t => {
+    const chave =
+        "03-gold/chamados/1/2/TOKEN_TESTE_INCIDENTES/TEST-6.json";
+    const chamado = criarChamado({
+        chaveJira: "TEST-6",
+        tipoChamado: "ATENCAO",
+        dtInicio: Date.now(),
+        dtFim: null,
+        statusChamado: "ABERTO",
+        nomeCodigo: "UsoDisco",
+        limiteAtencao: 80,
+        limiteCritico: 95,
+        unidadeMedida: "porcentagem"
     });
 
-    const incidentes = [
-        incidente(7, 0, 120),
-        incidente(7, 0, 120),
-        incidente(8, 0, 120),
-        incidente(8, 180, 240)
-    ];
+    t.mock.method(
+        s3Service,
+        "listarChavesJsonChamados",
+        async () => [chave]
+    );
+    t.mock.method(
+        s3Service,
+        "lerJsonS3",
+        async () => chamado
+    );
 
-    assert.equal(
-        somarDuracoesSemSobreposicao(incidentes),
-        180
+    const resultado = await incidentesService.listarIncidentes({
+        idEmpresa: 1,
+        idAeroporto: 2,
+        servidores: [{
+            idServidor: 7,
+            nomeServidor: "Servidor de teste",
+            token: "TOKEN_TESTE_INCIDENTES"
+        }],
+        historicoMs: 365 * 24 * 60 * 60 * 1000,
+        incluirContexto: true
+    });
+
+    assert.deepEqual(resultado.incidentes[0], {
+        idServidor: 7,
+        nomeServidor: "Servidor de teste",
+        dtInicio: chamado.dtInicio,
+        dtFim: null,
+        severidade: "atencao",
+        tipoChamado: "ATENCAO",
+        statusChamado: "ABERTO",
+        reincidente: false,
+        componente: "Armazenamento",
+        limiteAtencao: 80,
+        limiteCritico: 95,
+        unidadeMedida: "porcentagem"
+    });
+});
+
+test("nao inventa categoria para codigo de componente nao mapeado", async t => {
+    const chave =
+        "03-gold/chamados/1/2/TOKEN_TESTE_INCIDENTES/TEST-7.json";
+    const chamado = criarChamado({
+        chaveJira: "TEST-7",
+        tipoChamado: "ATENCAO",
+        dtInicio: Date.now(),
+        dtFim: null,
+        statusChamado: "ABERTO",
+        nomeCodigo: "UsoCPU_Por_Core"
+    });
+
+    t.mock.method(
+        s3Service,
+        "listarChavesJsonChamados",
+        async () => [chave]
     );
-    assert.equal(
-        somarDuracoesSemSobreposicao(
-            incidentes.filter(incidente => incidente.idServidor === 7)
-        ),
-        120
+    t.mock.method(
+        s3Service,
+        "lerJsonS3",
+        async () => chamado
     );
-    assert.equal(
-        somarDuracoesSemSobreposicao(
-            incidentes.filter(incidente => incidente.idServidor === 8)
-        ),
-        180
-    );
+
+    const resultado = await incidentesService.listarIncidentes({
+        idEmpresa: 1,
+        idAeroporto: 2,
+        servidores: [{
+            idServidor: 7,
+            nomeServidor: "Servidor de teste",
+            token: "TOKEN_TESTE_INCIDENTES"
+        }],
+        incluirContexto: true
+    });
+
+    assert.equal(resultado.incidentes[0].componente, null);
 });
 
 test("rejeita chamado que nao corresponde a particao autorizada", async t => {

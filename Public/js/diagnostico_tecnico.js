@@ -60,6 +60,7 @@
     let grafico = null;
     let requisicaoAtual = null;
     let timerConsulta = null;
+    let timerAtualizacao = null;
     let ajudaFixada = null;
     let configuracaoServidor = null;
     let indicesCache = null;
@@ -375,9 +376,36 @@
         renderizarSeletor();
     }
 
+    function cancelarAtualizacaoAutomatica() {
+        clearTimeout(timerAtualizacao);
+        timerAtualizacao = null;
+    }
+
+    function agendarAtualizacaoAutomatica() {
+        cancelarAtualizacaoAutomatica();
+
+        const intervalo = estado.resposta?.intervalo?.resolucaoMs;
+
+        if (!Number.isSafeInteger(intervalo) || intervalo <= 0) {
+            return;
+        }
+
+        timerAtualizacao = setTimeout(() => {
+            if (requisicaoAtual || estado.zoom) {
+                agendarAtualizacaoAutomatica();
+                return;
+            }
+
+            consultarDiagnostico(true);
+        }, intervalo);
+    }
+
     // Cancela requisições antigas imediatamente.
     // O pequeno debounce evita consultas ao trocar filtros rapidamente.
     function agendarConsulta() {
+
+        cancelarAtualizacaoAutomatica();
+
         clearTimeout(timerConsulta);
 
         if (requisicaoAtual) {
@@ -393,7 +421,7 @@
         timerConsulta = setTimeout(consultarDiagnostico, 150);
     }
 
-    async function consultarDiagnostico() {
+    async function consultarDiagnostico(automatica = false) {
         const controle = new AbortController();
         requisicaoAtual = controle;
 
@@ -432,6 +460,12 @@
 
             estado.resposta = resultado;
             estado.episodios = resultado.episodios;
+            if (!estado.episodios.some(e => e.id === estado.episodioId)) {
+                estado.episodioId = "";
+                estado.zoom = false;
+            }
+
+            $("erro").hidden = true;
 
             const tempoAPI = performance.now() - inicioConsulta;
 
@@ -460,7 +494,9 @@
 
             renderizarKpis();
             renderizarComparacao();
-            renderizarVisao();
+            renderizarVisao(automatica);
+
+            agendarAtualizacaoAutomatica();
 
             console.info("[Diagnóstico] Desempenho", {
                 apiMs: Math.round(tempoAPI),
@@ -1423,14 +1459,23 @@
 
     /* 12. Atualizações visuais */
 
-    function renderizarVisao() {
+    function renderizarVisao(automatica = false) {
         if (!estado.resposta) return;
+
+        const horarioSelecionado =
+            estado.bins[estado.selecionado]?.inicio;
 
         esconderAjuda();
         prepararJanelas();
 
-        estado.pagina = 0;
-        estado.selecionado = -1;
+        if (!automatica) {
+            estado.pagina = 0;
+            estado.selecionado = -1;
+        } else {
+            estado.selecionado = estado.bins.findIndex(
+                b => b.inicio === horarioSelecionado
+            );
+        }
 
         const c = config();
         const i = estado.resposta.intervalo;
@@ -1458,7 +1503,7 @@
         renderizarSeletor();
         renderizarResumo();
         renderizarGrafico();
-        renderizarTabela(true);
+        renderizarTabela(!automatica);
     }
 
     /* 13. Eventos */

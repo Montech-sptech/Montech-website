@@ -1,89 +1,205 @@
 // ============================================================
 // MONTECH — Análise Gerencial de Alertas
-// Os dados abaixo são fictícios. Substitua a criação de dados
-// pela resposta da API/nuvem quando integrar ao projeto real.
 // ============================================================
 
-const SERVIDORES = ["SPA", "SDV", "AIS"];
+let SERVIDORES = [];
 const COMPONENTES = ["CPU", "RAM", "Armazenamento"];
-const TIPOS_ALERTA = ["Acompanhamento", "Crítico"];
 
-const CORES_SERVIDORES = {
-  SPA: "#c3a0ff",
-  SDV: "#72d5f5",
-  AIS: "#55d7b1"
+// Valores INTERNOS (iguais aos usados pelo backend/banco). Não renomear.
+const TIPOS_ALERTA = ["Acompanhamento", "Progressivo", "Crítico"];
+
+// Texto exibido ao usuário para cada tipo interno.
+const ROTULOS_TIPO = {
+  "Acompanhamento": "Atenção",
+  "Progressivo": "Progressivo",
+  "Crítico": "Crítico"
 };
 
-const CORES_COMPONENTES = {
-  "CPU": "#86c5ff",
-  "RAM": "#72d5f5",
-  "Armazenamento": "#c3a0ff"
-};
+function rotuloTipo(tipo) {
+  return ROTULOS_TIPO[tipo] || tipo;
+}
 
-let periodoSelecionado = 182;
+const PALETA_SERVIDORES = ["#c3a0ff", "#72d5f5", "#55d7b1", "#f0c766", "#ff934f"];
+let CORES_SERVIDORES = {};
+
+let periodoSelecionado = 7;
 let servidorSelecionado = "Todos";
+let modoHistorico = "origem";
+let alertas = [];
+let historicoDias = 0;
+let dashboardCarregada = false;
 
 let graficoComponentes = null;
 let graficoHistorico = null;
+const INTERVALO_ATUALIZACAO = 15 * 60 * 1000;
 
 // ------------------------------------------------------------
-// 1. DADOS DE DEMONSTRAÇÃO
-// Cada item representa uma ocorrência de alerta.
-// Estrutura: data, servidor, componente e tipo.
+// 0. ÍCONES (Lucide, inline — mesmo estilo dos ícones da sidebar)
 // ------------------------------------------------------------
 
-function gerarDadosDemonstrativos() {
-  const alertas = [];
-  const hoje = new Date();
-  hoje.setHours(12, 0, 0, 0);
+const ICONES = {
+  servidor:
+    '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  history:
+    '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  subir: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  descer: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  igual: '<path d="M5 12h14"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+};
 
-  // Gera um conjunto de dados para os últimos 364 dias.
-  for (let dia = 363; dia >= 0; dia--) {
-    const data = new Date(hoje);
-    data.setDate(hoje.getDate() - dia);
-
-    SERVIDORES.forEach((servidor, indiceServidor) => {
-      COMPONENTES.forEach((componente, indiceComponente) => {
-        // A fórmula cria quantidades variadas, mas repetíveis.
-        const base = (dia * 7 + indiceServidor * 13 + indiceComponente * 19) % 11;
-        let quantidade = base < 3 ? 0 : base < 7 ? 1 : base < 10 ? 2 : 3;
-
-        // Pequenas diferenças entre os servidores.
-        if (servidor === "SPA" && componente === "RAM") quantidade += 1;
-        if (servidor === "SDV" && componente === "Armazenamento") quantidade += 1;
-        if (servidor === "AIS" && componente === "CPU" && base % 3 === 0) quantidade += 1;
-
-        for (let i = 0; i < quantidade; i++) {
-          const ehCritico = (base + i + indiceComponente) % 4 === 0;
-
-          alertas.push({
-            data: new Date(data),
-            servidor: servidor,
-            componente: componente,
-            tipo: ehCritico ? "Crítico" : "Acompanhamento"
-          });
-        }
-      });
-    });
-  }
-
-  return alertas;
+function icone(nome) {
+  return (
+    '<svg class="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
+    `aria-hidden="true">${ICONES[nome] || ""}</svg>`
+  );
 }
 
-const alertas = gerarDadosDemonstrativos();
+// Preenche os ícones declarados no HTML com data-icone="nome".
+function hidratarIcones() {
+  document.querySelectorAll("[data-icone]").forEach((elemento) => {
+    elemento.innerHTML = icone(elemento.dataset.icone);
+  });
+}
 
 // ------------------------------------------------------------
-// 2. FUNÇÕES DE FILTRO E AGRUPAMENTO
+// 1. NORMALIZAÇÃO DOS DADOS RECEBIDOS PELA API
+//
 // ------------------------------------------------------------
 
-function obterAlertasDoPeriodo(dias, deslocamento = 0) {
-  const fim = new Date();
-  fim.setHours(23, 59, 59, 999);
+// ------------------------------------------------------------
+// 2. FUNÇÕES DE DATA, FILTRO E AGRUPAMENTO
+// ------------------------------------------------------------
+
+function mapearAlertasApi(lista) {
+  if (!Array.isArray(lista)) {
+    throw new Error("A API retornou uma lista de alertas inválida.");
+  }
+
+  return lista.map((item) => {
+    const data = new Date(item.data);
+    const nomeServidor = item.servidor?.nomeServidor;
+
+    if (
+      Number.isNaN(data.getTime()) ||
+      typeof nomeServidor !== "string" ||
+      !TIPOS_ALERTA.includes(item.tipo)
+    ) {
+      throw new Error("A API retornou um alerta com campos inválidos.");
+    }
+
+    return {
+      data,
+      servidor: nomeServidor,
+      componente: COMPONENTES.includes(item.componente) ? item.componente : null,
+      tipo: item.tipo,
+      limiteAtencao: item.limiteAtencao,
+      limiteCritico: item.limiteCritico,
+      unidadeMedida: item.unidadeMedida
+    };
+  }).sort((a, b) => a.data - b.data);
+}
+
+function escaparHtml(valor) {
+  return String(valor).replace(/[&<>"']/g, (caractere) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[caractere]);
+}
+
+function atualizarCoresServidores() {
+  CORES_SERVIDORES = Object.fromEntries(
+    SERVIDORES.map((servidor, indice) => [
+      servidor,
+      PALETA_SERVIDORES[indice % PALETA_SERVIDORES.length]
+    ])
+  );
+}
+
+function renderizarFiltrosServidores() {
+  const container = document.getElementById("serverFilters");
+  container.replaceChildren();
+
+  ["Todos", ...SERVIDORES].forEach((servidor, indice) => {
+    const botao = document.createElement("button");
+    botao.className = `segment${servidor === servidorSelecionado ? " active" : ""}`;
+    botao.type = "button";
+    botao.dataset.server = servidor;
+    botao.textContent = servidor;
+    container.appendChild(botao);
+  });
+}
+
+function obterLimitesDosAlertas(lista) {
+  const limites = new Map();
+
+  lista.forEach((alerta) => {
+    if (
+      !alerta.componente ||
+      !Number.isFinite(alerta.limiteAtencao) ||
+      !Number.isFinite(alerta.limiteCritico)
+    ) {
+      return;
+    }
+
+    const chave = [
+      alerta.servidor,
+      alerta.componente,
+      alerta.limiteAtencao,
+      alerta.limiteCritico,
+      alerta.unidadeMedida || ""
+    ].join("|");
+    limites.set(chave, {
+      servidor: alerta.servidor,
+      componente: alerta.componente,
+      limiteAtencao: alerta.limiteAtencao,
+      limiteCritico: alerta.limiteCritico,
+      unidadeMedida: alerta.unidadeMedida
+    });
+  });
+
+  return Array.from(limites.values());
+}
+
+function inicioDoDia(data) {
+  const copia = new Date(data);
+  copia.setHours(0, 0, 0, 0);
+  return copia;
+}
+
+function fimDoDia(data) {
+  const copia = new Date(data);
+  copia.setHours(23, 59, 59, 999);
+  return copia;
+}
+
+// Chave de dia no fuso local (evita deslocar o dia por causa do UTC).
+function chaveDia(data) {
+  const mes = String(data.getMonth() + 1).padStart(2, "0");
+  const dia = String(data.getDate()).padStart(2, "0");
+  return `${data.getFullYear()}-${mes}-${dia}`;
+}
+
+// Janela de datas de um período.
+// deslocamento 0 = período selecionado.
+// deslocamento 1 = período imediatamente anterior, com a MESMA duração.
+// Fonte única usada pelos filtros, pelos KPIs e pelas descrições.
+function calcularJanela(dias, deslocamento = 0, referencia = new Date()) {
+  const fim = fimDoDia(referencia);
   fim.setDate(fim.getDate() - (deslocamento * dias));
 
   const inicio = new Date(fim);
   inicio.setDate(inicio.getDate() - dias + 1);
-  inicio.setHours(0, 0, 0, 0);
+
+  return { inicio: inicioDoDia(inicio), fim: fim };
+}
+
+function obterAlertasDoPeriodo(dias, deslocamento = 0, referencia = new Date()) {
+  const { inicio, fim } = calcularJanela(dias, deslocamento, referencia);
 
   return alertas.filter((alerta) => {
     const dataValida = alerta.data >= inicio && alerta.data <= fim;
@@ -109,6 +225,7 @@ function contarPor(lista, propriedade) {
 function contarTipos(lista) {
   return {
     acompanhamento: lista.filter((item) => item.tipo === "Acompanhamento").length,
+    progressivo: lista.filter((item) => item.tipo === "Progressivo").length,
     critico: lista.filter((item) => item.tipo === "Crítico").length
   };
 }
@@ -117,7 +234,7 @@ function obterDiasComAlertas(lista) {
   const dias = new Set();
 
   lista.forEach((alerta) => {
-    dias.add(alerta.data.toISOString().slice(0, 10));
+    dias.add(chaveDia(alerta.data));
   });
 
   return dias.size;
@@ -130,70 +247,163 @@ function obterNomeCurtoComponente(componente) {
 
 function obterTextoPeriodo(dias) {
   if (dias === 7) return "Últimos 7 dias";
+  if (dias === 15) return "Últimos 15 dias";
   if (dias === 30) return "Últimos 30 dias";
-  if (dias === 90) return "Últimos 90 dias";
-  return "Últimos 6 meses";
+  return `Últimos ${dias} dias`;
+}
+
+function obterTextoServidor() {
+  return servidorSelecionado === "Todos"
+    ? "Todos os servidores"
+    : `Servidor ${servidorSelecionado}`;
+}
+
+const formatadorNumero = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+
+function formatarNumero(valor) {
+  return formatadorNumero.format(valor);
+}
+
+function formatarData(data) {
+  return data.toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  });
+}
+
+function formatarIntervalo(janela) {
+  return `${formatarData(janela.inicio)} a ${formatarData(janela.fim)}`;
+}
+
+function definirTexto(id, texto) {
+  const elemento = document.getElementById(id);
+  if (elemento) elemento.textContent = texto;
+}
+
+function lerCorCss(variavel, reserva) {
+  const valor = getComputedStyle(document.documentElement)
+    .getPropertyValue(variavel)
+    .trim();
+  return valor || reserva;
 }
 
 // ------------------------------------------------------------
 // 3. ATUALIZAÇÃO DO CABEÇALHO E DOS INDICADORES (KPIs)
 // ------------------------------------------------------------
 
-function atualizarDescricao() {
-  const descricaoServidor = servidorSelecionado === "Todos"
-    ? "Todos os servidores"
-    : `Servidor ${servidorSelecionado}`;
+function atualizarDescricao(referencia) {
+  const textoPeriodo = obterTextoPeriodo(periodoSelecionado);
+  const textoServidor = obterTextoServidor();
 
-  document.getElementById("periodDescription").textContent =
-    obterTextoPeriodo(periodoSelecionado);
+  const janelaAtual = calcularJanela(periodoSelecionado, 0, referencia);
+  const janelaAnterior = calcularJanela(periodoSelecionado, 1, referencia);
 
-  document.getElementById("overviewDescription").textContent =
-    `Total de alertas no período selecionado • ${periodoSelecionado} dias • ${descricaoServidor}`;
+  // Cabeçalho: período analisado e período anterior (datas reais).
+  definirTexto("periodName", textoPeriodo);
+  definirTexto("periodDescription", formatarIntervalo(janelaAtual));
+  definirTexto("previousPeriodDescription", formatarIntervalo(janelaAnterior));
 
-  document.getElementById("componentDescription").textContent =
-    `Volume histórico de alertas • ${obterTextoPeriodo(periodoSelecionado)} • ${descricaoServidor}`;
+  definirTexto(
+    "scopeChip",
+    servidorSelecionado === "Todos"
+      ? `${SERVIDORES.length} servidores`
+      : `Servidor ${servidorSelecionado}`
+  );
 
-  document.getElementById("historyTag").textContent =
-    `${obterTextoPeriodo(periodoSelecionado)} • ${descricaoServidor}`;
+  // Gráficos.
+  definirTexto(
+    "componentDescription",
+    `${textoServidor}, ${textoPeriodo.toLowerCase()}`
+  );
+}
+
+function ajustarTendencia(tendencia, nomeIcone, texto) {
+  const caixa = document.getElementById("daysTrend");
+  caixa.dataset.trend = tendencia;
+  document.getElementById("daysTrendIcon").innerHTML = nomeIcone ? icone(nomeIcone) : "";
+  definirTexto("daysTrendText", texto);
 }
 
 function atualizarKpis(alertasAtuais, alertasAnteriores) {
+  const baseAnteriorCompleta = periodoSelecionado * 2 <= historicoDias;
+
   const totalAtual = alertasAtuais.length;
   const totalAnterior = alertasAnteriores.length;
 
   // KPI 1: comparação com o período anterior de mesma duração.
-  let variacao = 0;
+  let variacao = null;
 
-  if (totalAnterior > 0) {
-    variacao = ((totalAtual - totalAnterior) / totalAnterior) * 100;
-  } else if (totalAtual > 0) {
-    variacao = 100;
+  if (baseAnteriorCompleta) {
+    if (totalAnterior > 0) {
+      variacao = ((totalAtual - totalAnterior) / totalAnterior) * 100;
+    } else if (totalAtual === 0) {
+      variacao = 0;
+    }
   }
 
+  const cartaoVariacao = document.getElementById("kpiComparison");
   const valorVariacao = document.getElementById("comparisonValue");
-  valorVariacao.textContent = `${variacao > 0 ? "+" : ""}${Math.round(variacao)}%`;
-  valorVariacao.className = `kpi-value ${variacao > 0 ? "negative" : "positive"}`;
 
-  document.getElementById("comparisonUnit").textContent =
-    variacao > 0 ? "de aumento" : variacao < 0 ? "de redução" : "sem variação";
+  if (variacao === null) {
+    valorVariacao.textContent = "—";
+    valorVariacao.className = "kpi-value";
+    definirTexto(
+      "comparisonUnit",
+      baseAnteriorCompleta ? "período anterior sem registros" : "sem dados do período anterior"
+    );
+    cartaoVariacao.dataset.tone = "neutral";
+  } else {
+    valorVariacao.textContent = `${variacao > 0 ? "+" : ""}${formatarNumero(variacao)}%`;
+    valorVariacao.className = `kpi-value ${variacao > 0 ? "negative" : variacao < 0 ? "positive" : ""}`;
+    definirTexto(
+      "comparisonUnit",
+      variacao > 0 ? "de aumento" : variacao < 0 ? "de redução" : "sem variação"
+    );
+    cartaoVariacao.dataset.tone = variacao > 0 ? "negative" : variacao < 0 ? "positive" : "neutral";
+  }
 
-  document.getElementById("comparisonTitle").textContent =
-    `Relação dos alertas ao período anterior`;
+  definirTexto("comparisonTitle", "Relação dos alertas ao período anterior");
+  definirTexto("currentTotal", totalAtual);
+  definirTexto("previousTotal", baseAnteriorCompleta ? totalAnterior : "—");
 
-  document.getElementById("currentTotal").textContent = totalAtual;
-  document.getElementById("previousTotal").textContent = totalAnterior;
+  // KPI 2: dias distintos com pelo menos um alerta, comparados ao período anterior.
+  const diasAtuais = obterDiasComAlertas(alertasAtuais);
+  const diasAnteriores = obterDiasComAlertas(alertasAnteriores);
 
-  // KPI 2: quantidade de dias que tiveram pelo menos um alerta.
-  const diasComAlertas = obterDiasComAlertas(alertasAtuais);
-  document.getElementById("daysWithAlerts").textContent =
-    `${diasComAlertas}/${periodoSelecionado}`;
+  definirTexto("daysWithAlerts", diasAtuais);
+  definirTexto("daysUnit", `de ${periodoSelecionado} dias`);
 
   const percentualDias = periodoSelecionado > 0
-    ? Math.round((diasComAlertas / periodoSelecionado) * 100)
+    ? Math.round((diasAtuais / periodoSelecionado) * 100)
     : 0;
 
-  document.getElementById("daysPercentage").textContent = `${percentualDias}%`;
-  document.getElementById("daysInPeriod").textContent = `${periodoSelecionado} dias`;
+  definirTexto("daysPercentage", `${percentualDias}%`);
+  definirTexto("previousDays", baseAnteriorCompleta ? diasAnteriores : "—");
+
+  const cartaoDias = document.getElementById("kpiDays");
+  let tomDias = "neutral";
+
+  if (!baseAnteriorCompleta) {
+    ajustarTendencia("none", "info", "Sem dados suficientes do período anterior");
+  } else if (diasAtuais === diasAnteriores) {
+    ajustarTendencia("flat", "igual", "Sem alteração em relação ao período anterior");
+  } else if (diasAnteriores === 0) {
+    // Evita divisão por zero e percentuais sem sentido.
+    ajustarTendencia("none", "info", "Período anterior sem dias com alertas");
+  } else {
+    const variacaoDias = ((diasAtuais - diasAnteriores) / diasAnteriores) * 100;
+    const aumentou = variacaoDias > 0;
+
+    tomDias = aumentou ? "negative" : "positive";
+    ajustarTendencia(
+      aumentou ? "up" : "down",
+      aumentou ? "subir" : "descer",
+      `${formatarNumero(Math.abs(variacaoDias))}% em relação ao período anterior`
+    );
+  }
+
+  cartaoDias.dataset.tone = tomDias;
 
   // KPI 3 e KPI 4 mudam de significado conforme o filtro de servidor.
   if (servidorSelecionado === "Todos") {
@@ -203,86 +413,14 @@ function atualizarKpis(alertasAtuais, alertasAnteriores) {
   }
 }
 
-function atualizarKpiTodosServidores(lista) {
-  const porServidor = contarPor(lista, "servidor");
-  const servidorLider = SERVIDORES
-    .map((servidor) => ({ nome: servidor, total: porServidor[servidor] || 0 }))
-    .sort((a, b) => b.total - a.total)[0];
-
-  const alertasServidor = lista.filter((item) => item.servidor === servidorLider.nome);
-  const tiposServidor = contarTipos(alertasServidor);
-
-  document.getElementById("leaderTitle").textContent = "Servidor com mais alertas";
-  document.getElementById("leaderValue").textContent = servidorLider.nome;
-  document.getElementById("leaderCritical").textContent = tiposServidor.critico;
-  document.getElementById("leaderWarning").textContent = tiposServidor.acompanhamento;
-  document.getElementById("leaderTotal").textContent = servidorLider.total;
-
-  const porComponente = contarPor(lista, "componente");
-  const componenteLider = COMPONENTES
-    .map((componente) => ({ nome: componente, total: porComponente[componente] || 0 }))
-    .sort((a, b) => b.total - a.total)[0];
-
-  const alertasComponente = lista.filter(
-    (item) => item.componente === componenteLider.nome
-  );
-
-  const tiposComponente = contarTipos(alertasComponente);
-  const servidorMaisAssociado = contarPor(alertasComponente, "servidor");
-  const servidorDoComponente = Object.keys(servidorMaisAssociado)
-    .sort((a, b) => servidorMaisAssociado[b] - servidorMaisAssociado[a])[0] || "—";
-
-  document.getElementById("mainComponentTitle").textContent =
-    "Principal componente gerador de alertas";
-  document.getElementById("mainComponentValue").textContent = componenteLider.total;
-  document.getElementById("mainComponentName").textContent =
-    obterNomeCurtoComponente(componenteLider.nome);
-  document.getElementById("mainComponentServer").textContent = servidorDoComponente;
-  document.getElementById("mainComponentCritical").textContent = tiposComponente.critico;
-  document.getElementById("mainComponentWarning").textContent = tiposComponente.acompanhamento;
-}
-
-function atualizarKpiServidorIndividual(lista) {
-  const porComponente = contarPor(lista, "componente");
-  const componenteLider = COMPONENTES
-    .map((componente) => ({ nome: componente, total: porComponente[componente] || 0 }))
-    .sort((a, b) => b.total - a.total)[0];
-
-  const alertasComponente = lista.filter(
-    (item) => item.componente === componenteLider.nome
-  );
-  const tiposComponente = contarTipos(alertasComponente);
-
-  document.getElementById("leaderTitle").textContent = "Componente com mais alertas";
-  document.getElementById("leaderValue").textContent =
-    obterNomeCurtoComponente(componenteLider.nome);
-  document.getElementById("leaderCritical").textContent = tiposComponente.critico;
-  document.getElementById("leaderWarning").textContent = tiposComponente.acompanhamento;
-  document.getElementById("leaderTotal").textContent = componenteLider.total;
-
-  const tipos = contarTipos(lista);
-  const tipoMaisFrequente = tipos.critico > tipos.acompanhamento
-    ? "Crítico"
-    : "Acompanhamento";
-
-  document.getElementById("mainComponentTitle").textContent =
-    "Tipo de alerta predominante";
-  document.getElementById("mainComponentValue").textContent =
-    tipoMaisFrequente === "Crítico" ? tipos.critico : tipos.acompanhamento;
-  document.getElementById("mainComponentName").textContent = tipoMaisFrequente;
-  document.getElementById("mainComponentServer").textContent = servidorSelecionado;
-  document.getElementById("mainComponentCritical").textContent = tipos.critico;
-  document.getElementById("mainComponentWarning").textContent = tipos.acompanhamento;
-}
-
-// ------------------------------------------------------------
-// 4. RANKING DOS TRÊS COMPONENTES COM MAIS ALERTAS
-// ------------------------------------------------------------
-
-function atualizarRanking(lista) {
+// Agrupa as ocorrências por componente (e por servidor, quando "Todos")
+// e ordena pelo total. Usado pelo ranking e pelo KPI do principal componente.
+function agruparComponentes(lista) {
   const agrupados = {};
 
   lista.forEach((alerta) => {
+    if (!alerta.componente) return;
+
     const chave = servidorSelecionado === "Todos"
       ? `${alerta.componente}|${alerta.servidor}`
       : alerta.componente;
@@ -290,17 +428,164 @@ function atualizarRanking(lista) {
     if (!agrupados[chave]) {
       agrupados[chave] = {
         componente: alerta.componente,
-        servidor: servidorSelecionado === "Todos" ? alerta.servidor : "",
-        total: 0
+        servidor: alerta.servidor,
+        total: 0,
+        acompanhamento: 0,
+        progressivo: 0,
+        critico: 0
       };
     }
 
     agrupados[chave].total++;
+
+    if (alerta.tipo === "Crítico") agrupados[chave].critico++;
+    else if (alerta.tipo === "Progressivo") agrupados[chave].progressivo++;
+    else agrupados[chave].acompanhamento++;
   });
 
-  const ranking = Object.values(agrupados)
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 3);
+  return Object.values(agrupados)
+    .sort((a, b) => b.total - a.total || b.critico - a.critico || b.progressivo - a.progressivo);
+}
+
+function definirServidorKpi(idIcone, nomeServidor) {
+  const alvo = document.getElementById(idIcone);
+  if (alvo) alvo.style.setProperty("--pill-color", CORES_SERVIDORES[nomeServidor] || "");
+}
+
+function atualizarKpiTodosServidores(lista) {
+  const porServidor = contarPor(lista, "servidor");
+  const servidorLider = SERVIDORES
+    .map((servidor) => ({ nome: servidor, total: porServidor[servidor] || 0 }))
+    .sort((a, b) => b.total - a.total)[0];
+
+  if (!servidorLider || servidorLider.total === 0) {
+    definirTexto("leaderTitle", "Servidor com mais alertas");
+    definirTexto("leaderValue", "—");
+    definirTexto("leaderTotal", "—");
+    definirTexto("leaderWarning", "—");
+    definirTexto("leaderProgressive", "—");
+    definirTexto("leaderCritical", "—");
+    document.getElementById("leaderValue").style.color = "";
+    document.getElementById("mainComponentTitle").textContent =
+      "Principal componente gerador de alertas";
+    definirTexto("mainComponentName", "—");
+    definirTexto("mainComponentServer", "—");
+    definirServidorKpi("mainComponentPill", "");
+    definirTexto("mainComponentValue", "—");
+    definirTexto("mainComponentWarning", "—");
+    definirTexto("mainComponentProgressive", "—");
+    definirTexto("mainComponentCritical", "—");
+    return;
+  }
+
+  const alertasServidor = lista.filter((item) => item.servidor === servidorLider.nome);
+  const tiposServidor = contarTipos(alertasServidor);
+
+  definirTexto("leaderTitle", "Servidor com mais alertas");
+  document.getElementById("leaderIcon").innerHTML = icone("servidor");
+  definirTexto("leaderValue", servidorLider.nome);
+  document.getElementById("leaderValue").style.color = CORES_SERVIDORES[servidorLider.nome];
+  definirTexto("leaderCritical", tiposServidor.critico);
+  definirTexto("leaderProgressive", tiposServidor.progressivo);
+  definirTexto("leaderWarning", tiposServidor.acompanhamento);
+  definirTexto("leaderTotal", servidorLider.total);
+
+  // Principal componente = primeiro do ranking (componente + servidor).
+  const principal = agruparComponentes(lista)[0];
+
+  definirTexto("mainComponentTitle", "Principal componente gerador de alertas");
+
+  if (principal) {
+    definirTexto("mainComponentName", obterNomeCurtoComponente(principal.componente));
+    definirTexto("mainComponentServer", `Servidor ${principal.servidor}`);
+    definirServidorKpi("mainComponentPill", principal.servidor);
+    definirTexto("mainComponentValue", principal.total);
+    definirTexto("mainComponentCritical", principal.critico);
+    definirTexto("mainComponentProgressive", principal.progressivo);
+    definirTexto("mainComponentWarning", principal.acompanhamento);
+  } else {
+    definirTexto("mainComponentName", "—");
+    definirTexto("mainComponentServer", "—");
+    definirServidorKpi("mainComponentPill", "");
+    definirTexto("mainComponentValue", "—");
+    definirTexto("mainComponentCritical", "—");
+    definirTexto("mainComponentProgressive", "—");
+    definirTexto("mainComponentWarning", "—");
+  }
+}
+
+function atualizarKpiServidorIndividual(lista) {
+  if (lista.length === 0) {
+    definirTexto("leaderTitle", "Componente com mais alertas");
+    definirTexto("leaderValue", "—");
+    definirTexto("leaderTotal", "—");
+    definirTexto("leaderWarning", "—");
+    definirTexto("leaderProgressive", "—");
+    definirTexto("leaderCritical", "—");
+    definirTexto("mainComponentTitle", "Tipo de alerta predominante");
+    definirTexto("mainComponentName", "—");
+    definirTexto("mainComponentServer", `Servidor ${servidorSelecionado}`);
+    definirServidorKpi("mainComponentPill", servidorSelecionado);
+    definirTexto("mainComponentValue", 0);
+    definirTexto("mainComponentWarning", 0);
+    definirTexto("mainComponentProgressive", 0);
+    definirTexto("mainComponentCritical", 0);
+    return;
+  }
+
+  const porComponente = contarPor(lista, "componente");
+  const componenteLider = COMPONENTES
+    .map((componente) => ({ nome: componente, total: porComponente[componente] || 0 }))
+    .sort((a, b) => b.total - a.total)[0];
+
+  definirTexto("leaderTitle", "Componente com mais alertas");
+  document.getElementById("leaderIcon").innerHTML = icone("servidor");
+  document.getElementById("leaderValue").style.color = "";
+  if (componenteLider.total > 0) {
+    const alertasComponente = lista.filter(
+      (item) => item.componente === componenteLider.nome
+    );
+    const tiposComponente = contarTipos(alertasComponente);
+    definirTexto("leaderValue", obterNomeCurtoComponente(componenteLider.nome));
+    definirTexto("leaderCritical", tiposComponente.critico);
+    definirTexto("leaderProgressive", tiposComponente.progressivo);
+    definirTexto("leaderWarning", tiposComponente.acompanhamento);
+    definirTexto("leaderTotal", componenteLider.total);
+  } else {
+    definirTexto("leaderValue", "—");
+    definirTexto("leaderCritical", "—");
+    definirTexto("leaderProgressive", "—");
+    definirTexto("leaderWarning", "—");
+    definirTexto("leaderTotal", "—");
+  }
+
+  // Com um servidor filtrado, o componente líder já está no KPI anterior;
+  // este card mostra o tipo de alerta predominante entre as três categorias.
+  const tipos = contarTipos(lista);
+  const tipoMaisFrequente = lista.length === 0
+    ? null
+    : [
+      { tipo: "Crítico", total: tipos.critico },
+      { tipo: "Progressivo", total: tipos.progressivo },
+      { tipo: "Acompanhamento", total: tipos.acompanhamento }
+    ].sort((a, b) => b.total - a.total)[0].tipo;
+
+  definirTexto("mainComponentTitle", "Tipo de alerta predominante");
+  definirTexto("mainComponentName", tipoMaisFrequente ? rotuloTipo(tipoMaisFrequente) : "—");
+  definirTexto("mainComponentServer", `Servidor ${servidorSelecionado}`);
+  definirServidorKpi("mainComponentPill", servidorSelecionado);
+  definirTexto("mainComponentValue", lista.length);
+  definirTexto("mainComponentCritical", tipos.critico);
+  definirTexto("mainComponentProgressive", tipos.progressivo);
+  definirTexto("mainComponentWarning", tipos.acompanhamento);
+}
+
+// ------------------------------------------------------------
+// 4. RANKING DOS TRÊS COMPONENTES COM MAIS ALERTAS
+// ------------------------------------------------------------
+
+function atualizarRanking(lista) {
+  const ranking = agruparComponentes(lista).slice(0, 3);
 
   const container = document.getElementById("rankingList");
   container.innerHTML = "";
@@ -309,19 +594,24 @@ function atualizarRanking(lista) {
     const cartao = document.createElement("article");
     cartao.className = "ranking-item";
 
-    const detalhe = servidorSelecionado === "Todos"
-      ? `${item.servidor} · Alertas registrados`
-      : "Alertas registrados no servidor";
+    const corServidor = CORES_SERVIDORES[item.servidor] || "";
 
     cartao.innerHTML = `
       <span class="ranking-position">0${indice + 1}</span>
       <div class="ranking-name">
         <strong>${obterNomeCurtoComponente(item.componente)}</strong>
-        <span>${detalhe}</span>
+        <span class="server-meta" style="--pill-color: ${corServidor}">
+          ${icone("servidor")}Servidor ${escaparHtml(item.servidor)}
+        </span>
       </div>
       <div class="ranking-count">
         <strong>${item.total}</strong>
-        <span>ocorrências</span>
+        <span>${item.total === 1 ? "ocorrência" : "ocorrências"}</span>
+      </div>
+      <div class="ranking-types">
+        <span class="type-pill warning">${rotuloTipo("Acompanhamento")} <b>${item.acompanhamento}</b></span>
+        <span class="type-pill progressive">${rotuloTipo("Progressivo")} <b>${item.progressivo}</b></span>
+        <span class="type-pill critical">${rotuloTipo("Crítico")} <b>${item.critico}</b></span>
       </div>
     `;
 
@@ -329,21 +619,39 @@ function atualizarRanking(lista) {
   });
 
   if (ranking.length === 0) {
-    container.innerHTML = '<p class="empty-message">Nenhum alerta encontrado para os filtros selecionados.</p>';
+    container.innerHTML = `<p class="empty-message">${
+      lista.some((alerta) => !alerta.componente)
+        ? "Não há componentes classificáveis para os alertas deste período."
+        : "Nenhum alerta encontrado para os filtros selecionados."
+    }</p>`;
   }
 
-  document.getElementById("rankingContext").textContent =
+  definirTexto(
+    "rankingContext",
     servidorSelecionado === "Todos"
       ? "Componente e servidor"
-      : `Componentes do ${servidorSelecionado}`;
+      : `Componentes do ${servidorSelecionado}`
+  );
 }
 
 // ------------------------------------------------------------
 // 5. GRÁFICO DE ALERTAS POR COMPONENTE (BARRAS EMPILHADAS)
 // ------------------------------------------------------------
 
+function graficosDisponiveis() {
+  if (typeof Chart === "undefined") {
+    console.error("Chart.js não foi carregado; os gráficos não serão exibidos.");
+    return false;
+  }
+
+  Chart.defaults.font.family = '"Inter", Arial, sans-serif';
+  return true;
+}
+
 function atualizarGraficoComponentes(lista) {
+  const alertasClassificaveis = lista.filter((item) => item.componente);
   const acompanhamento = [];
+  const progressivo = [];
   const criticos = [];
 
   COMPONENTES.forEach((componente) => {
@@ -355,17 +663,32 @@ function atualizarGraficoComponentes(lista) {
       alertasComponente.filter((item) => item.tipo === "Acompanhamento").length
     );
 
+    progressivo.push(
+      alertasComponente.filter((item) => item.tipo === "Progressivo").length
+    );
+
     criticos.push(
       alertasComponente.filter((item) => item.tipo === "Crítico").length
     );
   });
 
   const totalAcompanhamento = acompanhamento.reduce((soma, valor) => soma + valor, 0);
+  const totalProgressivo = progressivo.reduce((soma, valor) => soma + valor, 0);
   const totalCriticos = criticos.reduce((soma, valor) => soma + valor, 0);
 
-  document.getElementById("componentTotal").textContent = lista.length;
-  document.getElementById("warningLegend").textContent = totalAcompanhamento;
-  document.getElementById("criticalLegend").textContent = totalCriticos;
+  definirTexto("componentTotal", alertasClassificaveis.length);
+  const semComponente = lista.length - alertasClassificaveis.length;
+  definirTexto(
+    "componentDescription",
+    semComponente > 0
+      ? `${obterTextoServidor()}, ${obterTextoPeriodo(periodoSelecionado).toLowerCase()}: ${semComponente} alerta(s) sem componente classificável.`
+      : `${obterTextoServidor()}, ${obterTextoPeriodo(periodoSelecionado).toLowerCase()}`
+  );
+  definirTexto("warningLegend", totalAcompanhamento);
+  definirTexto("progressiveLegend", totalProgressivo);
+  definirTexto("criticalLegend", totalCriticos);
+
+  if (!graficosDisponiveis()) return;
 
   const contexto = document.getElementById("componentChart").getContext("2d");
 
@@ -379,20 +702,28 @@ function atualizarGraficoComponentes(lista) {
       labels: ["CPU", "RAM", "Armazenamento"],
       datasets: [
         {
-          label: "Acompanhamento",
+          label: rotuloTipo("Acompanhamento"),
           data: acompanhamento,
-          backgroundColor: "#f0c766",
-          borderRadius: 3,
+          backgroundColor: lerCorCss("--warning", "#ffcd71"),
+          borderRadius: 4,
           borderSkipped: false,
-          barThickness: 19
+          maxBarThickness: 40
         },
         {
-          label: "Crítico",
-          data: criticos,
-          backgroundColor: "#ff7180",
-          borderRadius: 3,
+          label: rotuloTipo("Progressivo"),
+          data: progressivo,
+          backgroundColor: lerCorCss("--progressive", "#ff934f"),
+          borderRadius: 4,
           borderSkipped: false,
-          barThickness: 19
+          maxBarThickness: 40
+        },
+        {
+          label: rotuloTipo("Crítico"),
+          data: criticos,
+          backgroundColor: lerCorCss("--critical", "#ff6b7a"),
+          borderRadius: 4,
+          borderSkipped: false,
+          maxBarThickness: 40
         }
       ]
     },
@@ -412,6 +743,8 @@ function atualizarGraficoComponentes(lista) {
           borderWidth: 1,
           titleColor: "#edf3ff",
           bodyColor: "#c2d0e2",
+          titleFont: { size: 13 },
+          bodyFont: { size: 13 },
           padding: 10
         }
       },
@@ -421,8 +754,8 @@ function atualizarGraficoComponentes(lista) {
           beginAtZero: true,
           grid: { color: "rgba(125, 151, 181, 0.12)" },
           ticks: {
-            color: "#7188a8",
-            font: { size: 10 },
+            color: "#9fb2cc",
+            font: { size: 12 },
             precision: 0
           },
           border: { display: false }
@@ -431,8 +764,8 @@ function atualizarGraficoComponentes(lista) {
           stacked: true,
           grid: { display: false },
           ticks: {
-            color: "#d2deed",
-            font: { size: 11 }
+            color: "#e4e9f4",
+            font: { size: 14, weight: 600 }
           },
           border: { display: false }
         }
@@ -447,13 +780,8 @@ function atualizarGraficoComponentes(lista) {
 // Servidor individual: uma linha por tipo de alerta/componente.
 // ------------------------------------------------------------
 
-function criarIntervalos(lista, dias) {
-  const hoje = new Date();
-  hoje.setHours(23, 59, 59, 999);
-
-  const inicio = new Date(hoje);
-  inicio.setDate(inicio.getDate() - dias + 1);
-  inicio.setHours(0, 0, 0, 0);
+function criarIntervalos(dias, referencia = new Date()) {
+  const { inicio } = calcularJanela(dias, 0, referencia);
 
   let quantidadeIntervalos;
 
@@ -471,6 +799,7 @@ function criarIntervalos(lista, dias) {
 
     const dataFim = new Date(inicio);
     dataFim.setDate(inicio.getDate() + Math.floor((i + 1) * tamanhoIntervalo) - 1);
+    dataFim.setHours(23, 59, 59, 999);
 
     intervalos.push({
       inicio: dataInicio,
@@ -503,33 +832,76 @@ function contarAlertasNoIntervalo(lista, inicio, fim) {
 function atualizarLegendaHistorico() {
   const legenda = document.getElementById("historyLegend");
 
-  if (servidorSelecionado === "Todos") {
-legenda.innerHTML = `
-      <span><i class="legend-line spa"></i> SPA</span>
-      <span><i class="legend-line sdv"></i> SDV</span>
-      <span><i class="legend-line ais"></i> AIS</span>
-    `;
-
-    document.getElementById("historyDescription").textContent =
-      "Comparação mensal da quantidade de alertas gerados por servidor.";
-  } else {
+  if (modoHistorico === "categoria") {
     legenda.innerHTML = `
-      <span><i class="legend-line spa"></i> CPU</span>
-      <span><i class="legend-line sdv"></i> RAM</span>
-      <span><i class="legend-line ais"></i> Disco</span>
+      <span><i class="legend-line warning"></i> Atenção</span>
+      <span><i class="legend-line progressive"></i> Progressivo</span>
+      <span><i class="legend-line critical"></i> Crítico</span>
     `;
 
-    document.getElementById("historyDescription").textContent =
-      `Evolução dos alertas por componente do servidor ${servidorSelecionado}.`;
+    definirTexto(
+      "historyDescription",
+      `Evolução dos alertas por classificação em ${obterTextoServidor().toLowerCase()}, ${obterTextoPeriodo(periodoSelecionado).toLowerCase()}.`
+    );
+    return;
+  }
+
+  if (servidorSelecionado === "Todos") {
+    legenda.innerHTML = SERVIDORES.map((servidor) => `
+      <span><i class="legend-line" style="background: ${CORES_SERVIDORES[servidor]}"></i> ${escaparHtml(servidor)}</span>
+    `).join("");
+
+    definirTexto(
+      "historyDescription",
+      `Comparação da quantidade de alertas gerados por servidor, ${obterTextoPeriodo(periodoSelecionado).toLowerCase()}.`
+    );
+  } else {
+    legenda.innerHTML = COMPONENTES.map((componente, indice) => `
+      <span><i class="legend-line" style="background: ${PALETA_SERVIDORES[indice % PALETA_SERVIDORES.length]}"></i> ${escaparHtml(obterNomeCurtoComponente(componente))}</span>
+    `).join("");
+
+    definirTexto(
+      "historyDescription",
+      `Evolução dos alertas por componente do servidor ${servidorSelecionado}, ${obterTextoPeriodo(periodoSelecionado).toLowerCase()}.`
+    );
   }
 }
 
-function atualizarGraficoHistorico(lista) {
-  const intervalos = criarIntervalos(lista, periodoSelecionado);
+function atualizarGraficoHistorico(lista, referencia = new Date()) {
+  const intervalos = criarIntervalos(periodoSelecionado, referencia);
   const labels = intervalos.map((intervalo) => intervalo.rotulo);
   const datasets = [];
 
-  if (servidorSelecionado === "Todos") {
+  if (modoHistorico === "categoria") {
+    const coresPorTipo = {
+      "Acompanhamento": lerCorCss("--warning", "#ffcd71"),
+      "Progressivo": lerCorCss("--progressive", "#ff934f"),
+      "Crítico": lerCorCss("--critical", "#ff6b7a")
+    };
+
+    TIPOS_ALERTA.forEach((tipo) => {
+      const dados = intervalos.map((intervalo) => {
+        const alertasTipo = lista.filter((alerta) => alerta.tipo === tipo);
+
+        return contarAlertasNoIntervalo(
+          alertasTipo,
+          intervalo.inicio,
+          intervalo.fim
+        );
+      });
+
+      datasets.push({
+        label: rotuloTipo(tipo),
+        data: dados,
+        borderColor: coresPorTipo[tipo],
+        backgroundColor: coresPorTipo[tipo],
+        tension: 0.25,
+        borderWidth: 2.5,
+        pointRadius: 3,
+        pointHoverRadius: 6
+      });
+    });
+  } else if (servidorSelecionado === "Todos") {
     SERVIDORES.forEach((servidor) => {
       const dados = intervalos.map((intervalo) => {
         const alertasServidor = lista.filter(
@@ -546,12 +918,12 @@ function atualizarGraficoHistorico(lista) {
       datasets.push({
         label: servidor,
         data: dados,
-        borderColor: CORES_SERVIDORES[servidor],
-        backgroundColor: CORES_SERVIDORES[servidor],
+        borderColor: CORES_SERVIDORES[servidor] || PALETA_SERVIDORES[0],
+        backgroundColor: CORES_SERVIDORES[servidor] || PALETA_SERVIDORES[0],
         tension: 0.25,
-        borderWidth: 2,
-        pointRadius: 2,
-        pointHoverRadius: 5
+        borderWidth: 2.5,
+        pointRadius: 3,
+        pointHoverRadius: 6
       });
     });
   } else {
@@ -576,14 +948,16 @@ function atualizarGraficoHistorico(lista) {
         borderColor: cores[indice],
         backgroundColor: cores[indice],
         tension: 0.25,
-        borderWidth: 2,
-        pointRadius: 2,
-        pointHoverRadius: 5
+        borderWidth: 2.5,
+        pointRadius: 3,
+        pointHoverRadius: 6
       });
     });
   }
 
   atualizarLegendaHistorico();
+
+  if (!graficosDisponiveis()) return;
 
   const contexto = document.getElementById("historyChart").getContext("2d");
 
@@ -612,6 +986,8 @@ function atualizarGraficoHistorico(lista) {
           borderWidth: 1,
           titleColor: "#edf3ff",
           bodyColor: "#c2d0e2",
+          titleFont: { size: 13 },
+          bodyFont: { size: 13 },
           padding: 10
         }
       },
@@ -619,8 +995,8 @@ function atualizarGraficoHistorico(lista) {
         x: {
           grid: { display: false },
           ticks: {
-            color: "#7188a8",
-            font: { size: 10 }
+            color: "#9fb2cc",
+            font: { size: 12 }
           },
           border: { color: "rgba(125, 151, 181, 0.2)" }
         },
@@ -628,8 +1004,8 @@ function atualizarGraficoHistorico(lista) {
           beginAtZero: true,
           grid: { color: "rgba(125, 151, 181, 0.15)" },
           ticks: {
-            color: "#7188a8",
-            font: { size: 10 },
+            color: "#9fb2cc",
+            font: { size: 12 },
             precision: 0
           },
           border: { display: false }
@@ -640,18 +1016,321 @@ function atualizarGraficoHistorico(lista) {
 }
 
 // ------------------------------------------------------------
+// 6.1 LIMITES REGISTRADOS NOS CHAMADOS DO PERÍODO SELECIONADO
+// ------------------------------------------------------------
+
+function atualizarLegendaLimites(alertasDoPeriodo) {
+  const grade = document.getElementById("limitsGrid");
+  const servidores = servidorSelecionado === "Todos" ? SERVIDORES : [servidorSelecionado];
+  const limites = obterLimitesDosAlertas(alertasDoPeriodo);
+
+  definirTexto(
+    "limitsContext",
+    `${obterTextoServidor()} · ${obterTextoPeriodo(periodoSelecionado).toLowerCase()}`
+  );
+
+  grade.innerHTML = servidores.map((servidor) => {
+    const cor = CORES_SERVIDORES[servidor] || "";
+
+    const linhas = limites
+      .filter((limite) => limite.servidor === servidor)
+      .map((limite) => {
+        const unidade = limite.unidadeMedida
+          ? ` ${escaparHtml(limite.unidadeMedida)}`
+          : "";
+        const atencao = `${formatarNumero(limite.limiteAtencao)}${unidade}`;
+        const critico = `${formatarNumero(limite.limiteCritico)}${unidade}`;
+
+        return `
+        <div class="limit-row">
+          <span class="limit-component">${escaparHtml(limite.componente)}</span>
+          <div class="limit-types">
+            <span class="limit-chip warning">${rotuloTipo("Acompanhamento")} <b>${atencao}</b></span>
+            <span class="limit-chip progressive">${rotuloTipo("Progressivo")} <b>${atencao} → ${critico}</b></span>
+            <span class="limit-chip critical">${rotuloTipo("Crítico")} <b>${critico}</b></span>
+          </div>
+        </div>
+      `;
+      })
+      .join("");
+
+    return `
+      <div class="limits-server" style="--pill-color: ${cor}">
+        <h4 class="limits-server-title">${icone("servidor")}Servidor ${escaparHtml(servidor)}</h4>
+        ${linhas || '<p class="empty-message">Sem limites disponíveis nos chamados Gold deste servidor.</p>'}
+      </div>
+    `;
+  }).join("");
+}
+
+// ------------------------------------------------------------
 // 7. FUNÇÃO PRINCIPAL: ATUALIZA TODA A DASHBOARD
 // ------------------------------------------------------------
 
 function atualizarDashboard() {
-  const alertasAtuais = obterAlertasDoPeriodo(periodoSelecionado, 0);
-  const alertasAnteriores = obterAlertasDoPeriodo(periodoSelecionado, 1);
+  const referencia = new Date();
+  const alertasAtuais = obterAlertasDoPeriodo(periodoSelecionado, 0, referencia);
+  const alertasAnteriores = obterAlertasDoPeriodo(periodoSelecionado, 1, referencia);
 
-  atualizarDescricao();
+  atualizarDescricao(referencia);
   atualizarKpis(alertasAtuais, alertasAnteriores);
   atualizarRanking(alertasAtuais);
   atualizarGraficoComponentes(alertasAtuais);
-  atualizarGraficoHistorico(alertasAtuais);
+  atualizarGraficoHistorico(alertasAtuais, referencia);
+  atualizarLegendaLimites(alertasAtuais);
+}
+
+function atualizarStatusDashboard(mensagem, estado = "info") {
+  const status = document.getElementById("dashboardStatus");
+  if (!status) return;
+
+  status.textContent = mensagem;
+  status.dataset.state = estado;
+  status.hidden = !mensagem;
+}
+
+function atualizarFiltrosPeriodo() {
+  document.querySelectorAll("#periodFilters .segment").forEach((botao) => {
+    const dias = Number(botao.dataset.days);
+    botao.disabled = dias > historicoDias;
+    botao.classList.toggle("active", dias === periodoSelecionado);
+  });
+}
+
+async function atualizarDadosDashboard() {
+  if (!dashboardCarregada) {
+    atualizarStatusDashboard("Carregando alertas Gold...", "loading");
+  }
+
+  try {
+    const resposta = await fetch("/analiseAlertas/dados", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+    const corpo = await resposta.json();
+
+    if (!resposta.ok) {
+      throw new Error(corpo.erro || "Não foi possível consultar os alertas.");
+    }
+
+    if (
+      !Array.isArray(corpo.servidores) ||
+      corpo.servidores.some(
+        (servidor) =>
+          !servidor ||
+          typeof servidor.nomeServidor !== "string" ||
+          servidor.nomeServidor.length === 0
+      ) ||
+      !Number.isSafeInteger(corpo.historicoDias) ||
+      corpo.historicoDias <= 0 ||
+      !Number.isFinite(corpo.atualizadoEm)
+    ) {
+      throw new Error("A API retornou metadados inválidos para a dashboard.");
+    }
+
+    const novosAlertas = mapearAlertasApi(corpo.alertas);
+    SERVIDORES = Array.from(new Set(
+      corpo.servidores.map((servidor) => servidor.nomeServidor)
+    ));
+    if (novosAlertas.some((alerta) => !SERVIDORES.includes(alerta.servidor))) {
+      throw new Error("A API retornou alertas fora dos servidores autorizados.");
+    }
+
+    if (
+      servidorSelecionado !== "Todos" &&
+      !SERVIDORES.includes(servidorSelecionado)
+    ) {
+      servidorSelecionado = "Todos";
+    }
+
+    alertas = novosAlertas;
+    historicoDias = corpo.historicoDias;
+    atualizarCoresServidores();
+    renderizarFiltrosServidores();
+    atualizarFiltrosPeriodo();
+    dashboardCarregada = true;
+    atualizarDashboard();
+
+    const semComponente = alertas.filter((alerta) => !alerta.componente).length;
+    if (alertas.length === 0) {
+      atualizarStatusDashboard(
+        "Nenhum alerta Gold encontrado para os servidores autorizados.",
+        "info"
+      );
+    } else if (semComponente > 0) {
+      atualizarStatusDashboard(
+        `Dados atualizados. ${semComponente} alerta(s) não possuem componente classificável; os indicadores por componente são parciais.`,
+        "warning"
+      );
+    } else {
+      atualizarStatusDashboard(
+        `Dados atualizados em ${new Date(corpo.atualizadoEm).toLocaleString("pt-BR")}.`,
+        "success"
+      );
+    }
+  } catch (erro) {
+    console.error("Erro ao atualizar a dashboard de alertas:", erro);
+    atualizarStatusDashboard(
+      dashboardCarregada
+        ? "Falha ao atualizar os alertas. Exibindo os últimos dados recebidos."
+        : "Não foi possível carregar os alertas. Tente novamente mais tarde.",
+      "error"
+    );
+  }
+}
+
+function configurarPopoverClassificacoes() {
+  const botao = document.getElementById("classificationInfo");
+  const popover = document.getElementById("classificationPopover");
+
+  if (!botao || !popover) return;
+
+  let timerFechamento = null;
+  let origemToque = false;
+  let ponteiroNoPopover = false;
+
+  function estaAberto() {
+    return popover.classList.contains("is-open");
+  }
+
+  function cancelarFechamento() {
+    if (timerFechamento !== null) {
+      clearTimeout(timerFechamento);
+      timerFechamento = null;
+    }
+  }
+
+  function posicionarPopover() {
+    if (!estaAberto()) return;
+
+    const margem = 8;
+    const espaco = 8;
+    const areaBotao = botao.getBoundingClientRect();
+    const largura = popover.offsetWidth;
+    const altura = popover.offsetHeight;
+
+    let esquerda = areaBotao.left + areaBotao.width / 2 - largura / 2;
+    esquerda = Math.max(margem, Math.min(esquerda, window.innerWidth - largura - margem));
+
+    let topo = areaBotao.bottom + espaco;
+
+    if (topo + altura > window.innerHeight - margem && areaBotao.top - espaco - altura >= margem) {
+      topo = areaBotao.top - espaco - altura;
+    }
+
+    topo = Math.max(margem, Math.min(topo, window.innerHeight - altura - margem));
+
+    popover.style.left = `${esquerda}px`;
+    popover.style.top = `${topo}px`;
+  }
+
+  function abrirPopover() {
+    cancelarFechamento();
+
+    if (estaAberto()) {
+      posicionarPopover();
+      return;
+    }
+
+    popover.classList.add("is-open");
+    popover.setAttribute("aria-hidden", "false");
+    botao.setAttribute("aria-expanded", "true");
+    posicionarPopover();
+  }
+
+  function fecharPopover() {
+    cancelarFechamento();
+
+    if (!estaAberto()) return;
+
+    popover.classList.remove("is-open");
+    popover.setAttribute("aria-hidden", "true");
+    botao.setAttribute("aria-expanded", "false");
+  }
+
+  function agendarFechamento() {
+    cancelarFechamento();
+
+    timerFechamento = setTimeout(() => {
+      timerFechamento = null;
+      fecharPopover();
+    }, 140);
+  }
+
+  botao.addEventListener("pointerdown", (event) => {
+    origemToque = event.pointerType === "touch";
+  });
+
+  botao.addEventListener("keydown", () => {
+    origemToque = false;
+  });
+
+  botao.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "touch") return;
+    abrirPopover();
+  });
+
+  botao.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "touch") return;
+    agendarFechamento();
+  });
+
+  popover.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "touch") return;
+    ponteiroNoPopover = true;
+    cancelarFechamento();
+  });
+
+  popover.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "touch") return;
+    ponteiroNoPopover = false;
+    agendarFechamento();
+  });
+
+  popover.addEventListener("pointerdown", cancelarFechamento);
+  popover.addEventListener("click", (event) => {
+    event.stopPropagation();
+    cancelarFechamento();
+  });
+
+  botao.addEventListener("focus", () => {
+    if (!origemToque) abrirPopover();
+  });
+
+  botao.addEventListener("blur", () => {
+    if (!ponteiroNoPopover) agendarFechamento();
+  });
+
+  botao.addEventListener("click", (event) => {
+    event.stopPropagation();
+
+    if (event.detail === 0 && !origemToque) return;
+
+    if (origemToque) {
+      if (estaAberto()) {
+        fecharPopover();
+      } else {
+        abrirPopover();
+      }
+      return;
+    }
+
+    abrirPopover();
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!estaAberto()) return;
+    if (botao.contains(event.target) || popover.contains(event.target)) return;
+    fecharPopover();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !estaAberto()) return;
+    fecharPopover();
+  });
+
+  window.addEventListener("resize", posicionarPopover);
+  window.addEventListener("scroll", posicionarPopover, true);
 }
 
 // ------------------------------------------------------------
@@ -660,10 +1339,12 @@ function atualizarDashboard() {
 
 function configurarFiltros() {
   const botoesPeriodo = document.querySelectorAll("#periodFilters .segment");
-  const botoesServidor = document.querySelectorAll("#serverFilters .segment");
+  const filtroServidores = document.getElementById("serverFilters");
+  const botoesModoHistorico = document.querySelectorAll("#historyModeFilters .segment");
 
   botoesPeriodo.forEach((botao) => {
     botao.addEventListener("click", () => {
+      if (!dashboardCarregada) return;
       periodoSelecionado = Number(botao.dataset.days);
 
       botoesPeriodo.forEach((item) => item.classList.remove("active"));
@@ -673,14 +1354,34 @@ function configurarFiltros() {
     });
   });
 
-  botoesServidor.forEach((botao) => {
-    botao.addEventListener("click", () => {
-      servidorSelecionado = botao.dataset.server;
+  filtroServidores.addEventListener("click", (evento) => {
+    if (!dashboardCarregada) return;
+    const botao = evento.target.closest(".segment");
+    if (!botao || !filtroServidores.contains(botao)) return;
 
-      botoesServidor.forEach((item) => item.classList.remove("active"));
+    servidorSelecionado = botao.dataset.server;
+    filtroServidores.querySelectorAll(".segment").forEach((item) => {
+      item.classList.toggle("active", item === botao);
+    });
+
+    atualizarDashboard();
+  });
+
+  botoesModoHistorico.forEach((botao) => {
+    botao.addEventListener("click", () => {
+      if (!dashboardCarregada) return;
+      modoHistorico = botao.dataset.mode;
+
+      botoesModoHistorico.forEach((item) => item.classList.remove("active"));
       botao.classList.add("active");
 
-      atualizarDashboard();
+      const referencia = new Date();
+      const alertasAtuais = obterAlertasDoPeriodo(
+        periodoSelecionado,
+        0,
+        referencia
+      );
+      atualizarGraficoHistorico(alertasAtuais, referencia);
     });
   });
 }
@@ -690,17 +1391,13 @@ function configurarFiltros() {
 // ------------------------------------------------------------
 
 function iniciarDashboard() {
-  document.getElementById("lastUpdate").textContent =
-    new Date().toLocaleString("pt-BR", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit"
-    });
-
+  hidratarIcones();
+  configurarPopoverClassificacoes();
   configurarFiltros();
-  atualizarDashboard();
+  renderizarFiltrosServidores();
+  atualizarFiltrosPeriodo();
+  atualizarDadosDashboard();
+  window.setInterval(atualizarDadosDashboard, INTERVALO_ATUALIZACAO);
 }
 
 document.addEventListener("DOMContentLoaded", iniciarDashboard);

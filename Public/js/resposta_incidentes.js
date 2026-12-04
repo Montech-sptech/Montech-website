@@ -1325,8 +1325,8 @@ function renderizarKpis(dias, severidade) {
       : "Horas em estado crítico";
   var detalheHoras =
     severidade === "atencao"
-      ? "Duração da condição de atenção; períodos sobrepostos contam uma vez"
-      : "Duração da condição crítica; períodos sobrepostos contam uma vez";
+      ? "Duração em atenção sem sobreposição"
+      : "Duração crítica sem sobreposição";
   var cartoes = [
     {
       rotulo: "Incidentes no período",
@@ -1376,8 +1376,7 @@ function renderizarKpis(dias, severidade) {
         "percentual",
       ),
       detalhe:
-        detalheHoras +
-        " · inclui o tempo decorrido dos incidentes em aberto",
+        detalheHoras + "; inclui tempo em aberto",
     },
     {
       rotulo: "Incidentes reincidentes",

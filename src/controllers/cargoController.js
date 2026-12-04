@@ -15,14 +15,23 @@ function erroInesperado(res, e, acao) {
   return erro(res, 500, "Erro interno ao " + acao + ".");
 }
 
-async function exigirAdministrador(req, res) {
-  var contexto = await cargoModel.buscarContextoDoUsuario(req.params.id);
+async function exigirPermissaoGerenciarUsuarios(req, res) {
+  var usuarioId = req.session && req.session.usuarioId;
+  if (!Number.isSafeInteger(usuarioId) || usuarioId <= 0) {
+    erro(res, 401, "Usuário não autenticado.");
+    return null;
+  }
+
+  var contexto = await cargoModel.buscarContextoDoUsuario(usuarioId);
 
   if (!contexto[0]) {
     erro(res, 404, "Usuário não encontrado.");
     return null;
   }
-  if (!ehProtegido(contexto[0].nomeCargo)) {
+  if (
+    !ehProtegido(contexto[0].nomeCargo) &&
+    Number(contexto[0].podeGerenciarUsuarios) !== 1
+  ) {
     erro(res, 403, "Acesso negado.");
     return null;
   }
@@ -60,7 +69,7 @@ async function permissoesExistem(ids) {
 
 async function listar(req, res) {
   try {
-    var contexto = await exigirAdministrador(req, res);
+    var contexto = await exigirPermissaoGerenciarUsuarios(req, res);
     if (!contexto) return;
 
     var linhas = await cargoModel.listarCargos(
@@ -104,7 +113,7 @@ async function listar(req, res) {
 
 async function listarPermissoes(req, res) {
   try {
-    var contexto = await exigirAdministrador(req, res);
+    var contexto = await exigirPermissaoGerenciarUsuarios(req, res);
     if (!contexto) return;
 
     var permissoes = await cargoModel.listarPermissoes();
@@ -116,7 +125,7 @@ async function listarPermissoes(req, res) {
 
 async function cadastrar(req, res) {
   try {
-    var contexto = await exigirAdministrador(req, res);
+    var contexto = await exigirPermissaoGerenciarUsuarios(req, res);
     if (!contexto) return;
 
     var validacao = validarCorpo(req.body);
@@ -157,7 +166,7 @@ async function cadastrar(req, res) {
 
 async function atualizar(req, res) {
   try {
-    var contexto = await exigirAdministrador(req, res);
+    var contexto = await exigirPermissaoGerenciarUsuarios(req, res);
     if (!contexto) return;
 
     var idCargo = Number(req.body.idCargo);
@@ -232,7 +241,7 @@ async function atualizar(req, res) {
 
 async function excluir(req, res) {
   try {
-    var contexto = await exigirAdministrador(req, res);
+    var contexto = await exigirPermissaoGerenciarUsuarios(req, res);
     if (!contexto) return;
 
     var idCargo = Number(req.body.idCargo);

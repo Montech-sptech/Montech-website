@@ -5,7 +5,14 @@ function buscarContextoDoUsuario(idUsuario) {
     SELECT
       a.fkEmpresa AS idEmpresa,
       u.fkAeroporto AS idAeroporto,
-      c.nome AS nomeCargo
+      c.nome AS nomeCargo,
+      EXISTS (
+        SELECT 1
+        FROM cargopermissao cp
+        JOIN permissao p ON p.idPermissao = cp.fkPermissao
+        WHERE cp.fkCargo = c.idCargo
+          AND p.nome = 'GERENCIAR_USUARIOS'
+      ) AS podeGerenciarUsuarios
     FROM usuario u
     JOIN aeroporto a ON a.idAeroporto = u.fkAeroporto
     JOIN cargo c ON c.idCargo = u.fkCargo

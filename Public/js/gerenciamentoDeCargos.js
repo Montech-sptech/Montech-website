@@ -10,7 +10,23 @@ let idCargoExcluindo = null;
 let salvandoCargo = false;
 
 function usuarioPodeGerenciarCargos() {
-  return normalizarTexto(sessionStorage.getItem("CARGO")) == "administrador";
+  if (normalizarTexto(sessionStorage.getItem("CARGO")) == "administrador") {
+    return true;
+  }
+
+  try {
+    const permissoes = JSON.parse(sessionStorage.getItem("PERMISSOES") || "[]");
+    return (
+      Array.isArray(permissoes) &&
+      permissoes.some(
+        (permissao) =>
+          String(permissao).trim().toUpperCase() === "GERENCIAR_USUARIOS",
+      )
+    );
+  } catch (erro) {
+    console.error("Não foi possível ler as permissões do usuário:", erro);
+    return false;
+  }
 }
 
 function svgIcone(corpo) {

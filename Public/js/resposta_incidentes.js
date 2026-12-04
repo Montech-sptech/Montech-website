@@ -106,9 +106,7 @@ function duracoesDe(lista) {
     });
 }
 function somarDuracoes(lista) {
-  return lista.reduce(function (soma, incidente) {
-    return soma + incidente.duracaoMinutos;
-  }, 0);
+  return somarDuracoesSemSobreposicao(lista);
 }
 function ordenar(lista) {
   return lista.slice().sort(function (a, b) {
@@ -1271,8 +1269,8 @@ function renderizarKpis(dias, severidade) {
       : "Horas em estado crítico";
   var detalheHoras =
     severidade === "atencao"
-      ? "Soma da duração dos incidentes de atenção"
-      : "Soma da duração dos incidentes críticos";
+      ? "Tempo de atenção por servidor, sem duplicar períodos sobrepostos"
+      : "Tempo crítico por servidor, sem duplicar períodos sobrepostos";
   var cartoes = [
     {
       rotulo: "Incidentes no período",
@@ -1476,6 +1474,8 @@ function normalizarRespostaAPI(resposta) {
   var dadosNormalizados = resposta.incidentes.map(function (incidente) {
     if (
       !incidente ||
+      !Number.isSafeInteger(incidente.idServidor) ||
+      incidente.idServidor <= 0 ||
       !Number.isSafeInteger(incidente.dtInicio) ||
       (incidente.dtFim !== null &&
         (!Number.isSafeInteger(incidente.dtFim) ||
@@ -1506,6 +1506,7 @@ function normalizarRespostaAPI(resposta) {
     }
 
     return {
+      idServidor: incidente.idServidor,
       inicio: new Date(incidente.dtInicio),
       duracaoMinutos: (instanteFinal - incidente.dtInicio) / 60000,
       severidade: incidente.severidade,

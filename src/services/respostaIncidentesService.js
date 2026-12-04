@@ -85,6 +85,7 @@ function validarChamado(chamado, chave, servidor, contexto) {
   const severidade = chamado.tipoChamado === "ATENCAO" ? "atencao" : "critico";
 
   return {
+    idServidor: servidor.idServidor,
     dtInicio: chamado.dtInicio,
     dtFim: chamado.dtFim,
     severidade,

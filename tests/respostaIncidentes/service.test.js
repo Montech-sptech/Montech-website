@@ -13,6 +13,9 @@ const diagnosticoModel = require(
 const controller = require(
     "../../src/controllers/respostaIncidentesController"
 );
+const somarDuracoesSemSobreposicao = require(
+    "../../Public/js/incidentes_intervalos"
+);
 
 function criarChamado({
     chaveJira,
@@ -109,12 +112,41 @@ test("mapeia severidades e limita os chamados aos ultimos 90 dias", async t => {
         ["critico", "critico", "atencao"]
     );
     assert.equal(resultado.incidentes.length, 3);
+    assert.ok(
+        resultado.incidentes.every(incidente => incidente.idServidor === 7)
+    );
     assert.equal(
         Object.prototype.hasOwnProperty.call(
             resultado.incidentes[0],
             "token"
         ),
         false
+    );
+});
+
+test("soma a uniao dos intervalos por servidor sem ocultar outros servidores", () => {
+    const inicio = new Date("2026-12-03T13:00:00Z");
+    const incidente = (idServidor, inicioMinuto, fimMinuto) => ({
+        idServidor,
+        inicio: new Date(inicio.getTime() + inicioMinuto * 60000),
+        duracaoMinutos: fimMinuto - inicioMinuto
+    });
+
+    assert.equal(
+        somarDuracoesSemSobreposicao([
+            incidente(7, 0, 120),
+            incidente(7, 0, 120)
+        ]),
+        120
+    );
+    assert.equal(
+        somarDuracoesSemSobreposicao([
+            incidente(7, 0, 120),
+            incidente(7, 0, 120),
+            incidente(7, 60, 180),
+            incidente(8, 0, 120)
+        ]),
+        300
     );
 });
 

@@ -271,26 +271,44 @@ INSERT INTO servidorcomponente (fkServidor, fkComponente, limiteAtencao, limiteC
 (1, 10, NULL,   NULL),    -- Rede - Bytes Recebidos
 (1, 11, 300.00, 500.00),  -- Processos Ativos
  
--- Servidor 2 (SPA-GRU-01): RAM, disco e rede recebida
+-- Servidor 2 (SPA-GRU-01): todos os 11 componentes
+(2, 1,  70.00,  90.00),   -- Uso de CPU (Geral)
+(2, 2,  NULL,   NULL),    -- Uso de CPU (Por Core)
 (2, 3,  80.00,  92.00),   -- Uso de RAM
+(2, 4,  NULL,   NULL),    -- Swap In
+(2, 5,  NULL,   NULL),    -- Swap Out
 (2, 6,  80.00,  95.00),   -- Uso de Disco
 (2, 7,  NULL,   NULL),    -- Leitura de Disco
 (2, 8,  NULL,   NULL),    -- Escrita de Disco
+(2, 9,  NULL,   NULL),    -- Rede - Bytes Enviados
 (2, 10, NULL,   NULL),    -- Rede - Bytes Recebidos
+(2, 11, 300.00, 500.00),  -- Processos Ativos
  
--- Servidor 3 (AIS-CGH-01): RAM, disco e rede
+-- Servidor 3 (AIS-CGH-01): todos os 11 componentes
+(3, 1,  70.00,  90.00),   -- Uso de CPU (Geral)
+(3, 2,  NULL,   NULL),    -- Uso de CPU (Por Core)
 (3, 3,  80.00,  92.00),   -- Uso de RAM
+(3, 4,  NULL,   NULL),    -- Swap In
+(3, 5,  NULL,   NULL),    -- Swap Out
 (3, 6,  80.00,  95.00),   -- Uso de Disco
 (3, 7,  NULL,   NULL),    -- Leitura de Disco
 (3, 8,  NULL,   NULL),    -- Escrita de Disco
 (3, 9,  NULL,   NULL),    -- Rede - Bytes Enviados
 (3, 10, NULL,   NULL),    -- Rede - Bytes Recebidos
+(3, 11, 300.00, 500.00),  -- Processos Ativos
  
--- Servidor 4 (SPA-VCP-01): RAM e disco
+-- Servidor 4 (SPA-VCP-01): todos os 11 componentes
+(4, 1,  70.00,  90.00),   -- Uso de CPU (Geral)
+(4, 2,  NULL,   NULL),    -- Uso de CPU (Por Core)
 (4, 3,  80.00,  92.00),   -- Uso de RAM
+(4, 4,  NULL,   NULL),    -- Swap In
+(4, 5,  NULL,   NULL),    -- Swap Out
 (4, 6,  85.00,  95.00),   -- Uso de Disco
 (4, 7,  NULL,   NULL),    -- Leitura de Disco
-(4, 8,  NULL,   NULL);    -- Escrita de Disco
+(4, 8,  NULL,   NULL),    -- Escrita de Disco
+(4, 9,  NULL,   NULL),    -- Rede - Bytes Enviados
+(4, 10, NULL,   NULL),    -- Rede - Bytes Recebidos
+(4, 11, 300.00, 500.00);  -- Processos Ativos
  
 -- ------------------------------------------------------------
 -- VISUALIZACAO -> (fkUsuario, fkServidor, dataInicioAcesso, dataFimAcesso)

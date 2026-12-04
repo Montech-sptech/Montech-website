@@ -22,7 +22,22 @@ const formatarPct = (valor) =>
 const formatarPctComSinal = (valor) =>
   ehNumero(valor) ? (valor >= 0 ? "+" : "") + formatarPct(valor) : SEM_DADO;
 
-const formatarInteiro = (valor) => (ehNumero(valor) ? valor.toLocaleString("pt-BR") : SEM_DADO);
+const formatarTickEixoY = (valor) => {
+  if (!Number.isFinite(Number(valor))) return String(valor);
+
+  const numerico = Number(valor);
+  const absoluto = Math.abs(numerico);
+
+  if (absoluto >= 1000000) {
+    return (numerico / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mi";
+  }
+
+  if (absoluto >= 1000) {
+    return (numerico / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil";
+  }
+
+  return numerico.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+};
 
 /* Níveis visuais dos chips (verde / amarelo / vermelho) */
 const nivelOrcamento = (pct) => (pct >= 100 ? "bad" : pct >= 85 ? "warn" : "good");
@@ -35,6 +50,7 @@ const nivelVariacao = (pct) => {
 const estado = {
   registros: [], // um registro por mês, em ordem crescente de período
   atual: null, // registro do mês mais recente
+  relatorios: null,
 };
 
 /* ========== Dados ========== */
@@ -126,19 +142,18 @@ function renderizarKpis(d) {
     formatarPctComSinal(d.variacao_vs_mes_anterior_pct),
     formatarBrlComSinal(d.variacao_vs_mes_anterior_brl),
     nivelVariacao(d.variacao_vs_mes_anterior_pct),
-    `vs. ${formatarBrl(d.gasto_mes_anterior_brl)} gastos no mês anterior`,
+    `em comparação aos ${formatarBrl(d.gasto_mes_anterior_brl)} gastos no mês anterior`,
   );
 
-  const notaVoos = ehNumero(d.voos_mes)
-    ? `✈ ${formatarInteiro(d.voos_mes)} voos no mês` +
-      (ehNumero(d.variacao_voos_pct) ? ` (${formatarPctComSinal(d.variacao_voos_pct)})` : "")
-    : "";
+  const notaMediaDiaria = ehNumero(d.valor_media_dia_mes_anterior_brl)
+    ? `em comparação aos ${formatarBrlCentavos(d.valor_media_dia_mes_anterior_brl)} / dia no mês anterior`
+    : "mês anterior sem base de comparação";
   definirKpi(
     "kpi-daily",
-    formatarBrl(d.gasto_medio_diario_brl) + " / dia",
+    formatarBrlCentavos(d.gasto_medio_diario_brl) + " / dia",
     formatarPctComSinal(d.variacao_media_diaria_pct),
     nivelVariacao(d.variacao_media_diaria_pct),
-    notaVoos,
+    notaMediaDiaria,
   );
 }
 
@@ -298,7 +313,7 @@ function renderizarGrafico(d) {
             maxTicksLimit: 6,
             font: { size: 15 },
             padding: 8,
-            callback: (valor) => (valor / 1000).toFixed(0) + "k",
+            callback: (valor) => formatarTickEixoY(valor),
           },
         },
       },
@@ -422,103 +437,46 @@ function renderizarPizza(d) {
   });
 }
 
-function nomeArquivoDoHeader(contentDisposition) {
-  if (!contentDisposition) return null;
-
-  const nome = contentDisposition.match(/filename="?([^";]+)"?/i);
-  return nome && nome[1] ? nome[1] : null;
-}
-
-async function baixarRelatorio(periodo) {
-  const { idEmpresa, idAeroporto } = obterIdentificadoresSessao();
-  const url = `/dashFinanceira/${encodeURIComponent(idEmpresa)}/${encodeURIComponent(idAeroporto)}/relatorios/${encodeURIComponent(periodo)}`;
-  const resposta = await fetch(url, { cache: "no-store" });
-
-  if (!resposta.ok) {
-    throw new Error(`HTTP ${resposta.status} ao baixar relatorio.`);
-  }
-
-  const blob = await resposta.blob();
-  const nomeArquivo =
-    nomeArquivoDoHeader(resposta.headers.get("Content-Disposition")) ||
-    `relatorio-servicos-montech-${String(periodo).replace(/[^0-9]/g, "")}.pdf`;
-
-  const href = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = href;
-  link.download = nomeArquivo;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(href);
-}
-
-/* ========== Histórico (modal) ========== */
-const mesesFechados = () => estado.registros.slice(0, -1).reverse().slice(0, 6);
-
-function renderizarHistorico() {
-  $("history-list").replaceChildren(
-    ...mesesFechados().map((registro) => {
-      const item = criarElemento("li", "history-item");
-
-      const info = criarElemento("div");
-      info.append(criarElemento("div", "history-name", rotuloMes(registro)));
-
-      const botao = criarElemento("button", "btn small", "⬇ Baixar PDF");
-      botao.type = "button";
-      botao.dataset.periodo = registro.periodo;
-
-      item.append(info, botao);
-      return item;
-    }),
-  );
-}
-
 const alternarModal = (id, aberto) => $(id).classList.toggle("open", aberto);
 
 /* ========== Eventos ========== */
 function vincularEventos() {
-  $("btn-download-report").addEventListener("click", async () => {
-    const ultimoFechado = mesesFechados()[0];
-    if (!ultimoFechado) return;
+  if (typeof inicializarDashFinanceiraRelatorios === "function") {
+    estado.relatorios = inicializarDashFinanceiraRelatorios({
+      obterIdentificadoresSessao,
+      mostrarErro,
+      alternarModal,
+      obterRegistros: () => estado.registros,
+      rotuloMes,
+    });
+  }
 
-    try {
-      await baixarRelatorio(ultimoFechado.periodo);
-    } catch (erro) {
-      mostrarErro("Nao foi possivel baixar o relatorio do ultimo mes: " + erro.message);
-    }
-  });
-  $("btn-history").addEventListener("click", () => {
-    renderizarHistorico();
-    alternarModal("history-modal", true);
-  });
-  $("history-close").addEventListener("click", () => alternarModal("history-modal", false));
-
-  $("history-modal").addEventListener("click", (evento) => {
-    if (evento.target === $("history-modal")) alternarModal("history-modal", false);
-  });
-
-  $("history-list").addEventListener("click", async (evento) => {
-    const botao = evento.target.closest("button[data-periodo]");
-    const registro = botao && estado.registros.find((r) => r.periodo === botao.dataset.periodo);
-    if (!registro) return;
-
-    try {
-      await baixarRelatorio(registro.periodo);
-    } catch (erro) {
-      mostrarErro("Nao foi possivel baixar o relatorio selecionado: " + erro.message);
-    }
-  });
+  if (typeof inicializarDashFinanceiraOrcamento === "function") {
+    inicializarDashFinanceiraOrcamento({
+      obterIdentificadoresSessao,
+      mostrarErro,
+      alternarModal,
+      aoAtualizarOrcamento: (novoOrcamento) => {
+        if (estado.atual) {
+          estado.atual.orcamento_mensal_brl = novoOrcamento;
+        }
+      },
+    });
+  }
 
   document.addEventListener("keydown", (evento) => {
     if (evento.key === "Escape") {
-      alternarModal("history-modal", false);
+      alternarModal("budget-modal", false);
     }
   });
 }
 
 /* ========== Inicialização ========== */
 async function iniciar() {
+  if (typeof mostrarSpinnerDashFinanceira === "function") {
+    mostrarSpinnerDashFinanceira();
+  }
+
   vincularEventos();
   try {
     estado.registros = normalizarRegistros(await carregarDados());
@@ -528,9 +486,9 @@ async function iniciar() {
     }
 
     estado.atual = estado.registros[estado.registros.length - 1];
-    const temHistorico = estado.registros.length > 1;
-    $("btn-download-report").disabled = !temHistorico;
-    $("btn-history").disabled = !temHistorico;
+    if (estado.relatorios && typeof estado.relatorios.atualizarEstadoBotoes === "function") {
+      estado.relatorios.atualizarEstadoBotoes();
+    }
 
     renderizarKpis(estado.atual);
     renderizarGrafico(estado.atual);
@@ -538,6 +496,10 @@ async function iniciar() {
   } catch (erro) {
     console.error(erro);
     mostrarErro("Não foi possível carregar os dados de faturamento: " + erro.message);
+  } finally {
+    if (typeof ocultarSpinnerDashFinanceira === "function") {
+      ocultarSpinnerDashFinanceira();
+    }
   }
 }
 

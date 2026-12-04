@@ -142,15 +142,15 @@
       </div>
     </aside>
 
-    <main>
+    <main id="dashboardPrincipal" aria-busy="true">
       <div class="barraFiltros">
         <div class="grupoFiltros">
           <label class="filtroPilula"
             >Período
             <select id="filtroPeriodo">
-              <option value="4">Último mês</option>
-              <option value="12">3 meses</option>
-              <option value="24">6 meses</option>
+              <option value="7">Últimos 7 dias</option>
+              <option value="15">Últimos 15 dias</option>
+              <option value="30">Últimos 30 dias</option>
             </select>
           </label>
           <label class="filtroPilula"
@@ -162,21 +162,40 @@
             </select>
           </label>
         </div>
-        <div class="grupoAcoes">
-          <span class="seloDadosExemplo"><i></i>Dados de exemplo</span>
-          <button type="button" class="botaoPrimario" id="botaoExportar">
-            Exportar relatórios
-          </button>
+        <div class="grupoStatus">
+          <span
+            class="statusAtualizacao"
+            role="status"
+            title="Atualização automática a cada 15 minutos"
+          >
+            <i aria-hidden="true"></i>
+            <span id="tempoAtualizacao"></span>
+          </span>
         </div>
       </div>
 
       <section class="cabecalhoPagina">
         <div class="tituloPagina">
           <h1>Resposta aos incidentes</h1>
-          <span class="seloServidores">3 servidores</span>
+          <span class="seloServidores" id="seloServidores"></span>
         </div>
         <p class="subtituloPagina" id="subtituloPagina"></p>
       </section>
+
+      <div
+        class="carregandoDashboard"
+        id="carregandoDashboard"
+        role="status"
+        aria-live="polite"
+      >
+        Carregando os dados da dashboard...
+      </div>
+      <div class="erroDashboard" id="erroDashboard" role="alert" hidden>
+        <span id="mensagemErroDashboard"></span>
+        <button id="tentarNovamenteDashboard" type="button">
+          Tentar novamente
+        </button>
+      </div>
 
       <section class="gradeKpis" id="gradeKpis"></section>
 
@@ -185,31 +204,39 @@
           <div>
             <h2 class="tituloGrafico">Desempenho dentro do padrão</h2>
             <p class="descricaoGrafico">
-              Tempo mediano de resolução, por semana
+              Medianas semanais do histórico e de cada semana do período
+              selecionado
             </p>
           </div>
           <span class="seloEstado" id="seloControle"></span>
         </div>
+        <div class="mensagemGraficoIndisponivel" hidden></div>
         <div class="areaGrafico"><canvas id="graficoControle"></canvas></div>
         <div class="legendaGrafico">
-          <span><i style="background: #4fa3ff"></i>Mediana da semana</span>
           <span>
-            <i style="background: rgba(96, 217, 141, 0.4)"></i>Faixa normal
+            <i class="marcadorAncora"></i> Média das medianas semanais
+          </span>
+          <span>
+            <i style="background: rgba(103, 128, 228, 0.28)"></i>Faixa normal
             <span
               class="iconeInfo"
               tabindex="0"
               aria-describedby="dicaFaixaNormal"
               >i
               <span class="dicaInfo" id="dicaFaixaNormal" role="tooltip"
-                >A faixa verde mostra o que é normal para a operação, calculado
-                nas 12 semanas anteriores ao período escolhido. Um ponto fora
-                dela indica mudança real de comportamento; dentro dela, é
-                oscilação do dia a dia.</span
+                >A faixa azul-clara mostra a média das medianas semanais ± 2
+                desvios padrão, calculada nas 8 semanas anteriores ao período
+                escolhido. Um ponto fora dela indica uma mudança maior que a
+                variação observada nesse histórico.</span
               >
             </span>
           </span>
-          <span><i style="background: #ff6b6b"></i>Pior que o normal</span>
-          <span><i style="background: #60d98d"></i>Melhor que o normal</span>
+          <span>
+            <i class="marcadorEstado pior"></i>Pior que a faixa normal
+          </span>
+          <span>
+            <i class="marcadorEstado melhor"></i>Melhor que a faixa normal
+          </span>
         </div>
       </section>
 
@@ -217,132 +244,55 @@
         <div class="cartaoGrafico">
           <div class="cabecalhoGrafico">
             <div>
-              <h2 class="tituloGrafico">Incidentes no período</h2>
-              <p class="descricaoGrafico" id="descricaoIncidentes"></p>
-              <p class="descricaoGrafico" id="periodosComparados"></p>
+              <h2 class="tituloGrafico">Mapa de calor de incidentes</h2>
+              <p class="descricaoGrafico" id="descricaoMapaCalor">
+                Incidentes por dia da semana e turno, separados por severidade
+              </p>
             </div>
-            <div class="grupoChips" id="chipsIncidentes"></div>
+            <div
+              class="insightsMapa"
+              id="resumoMapaCalor"
+              aria-label="Resumo de incidentes por severidade"
+            ></div>
           </div>
-          <div class="areaGrafico">
-            <canvas id="graficoIncidentes"></canvas>
+          <div class="mensagemGraficoIndisponivel" hidden></div>
+          <div class="legendaMapa">
+            <div
+              class="legendaMapaSeveridade"
+              id="legendaMapaCalor"
+              aria-label="Legenda de severidade"
+            ></div>
+            <div class="escalaIntensidadeMapa" aria-label="Intensidade total">
+              <span>Menos</span><i></i><span>Mais</span>
+            </div>
           </div>
           <div
-            class="legendaSeveridade"
-            id="legendaSeveridade"
-            aria-label="Legenda de severidade e período"
+            class="mapaCalor"
+            id="mapaCalor"
+            role="grid"
+            aria-label="Mapa de calor de incidentes por dia da semana e turno, com contagem por severidade"
           ></div>
+          <div class="detalheMapa" id="detalheMapaCalor" role="status"></div>
         </div>
 
         <div class="cartaoGrafico">
           <div class="cabecalhoGrafico">
             <div>
-              <h2 class="tituloGrafico" id="tituloTurnos">
+              <h2 class="tituloGrafico">
                 Tempo médio por turno de abertura
               </h2>
-              <p class="descricaoGrafico" id="descricaoTurnos">
+              <p class="descricaoGrafico">
                 Quando a resposta é mais lenta ou mais rápida
               </p>
             </div>
-            <div class="controlesTurnos">
-              <div
-                class="abasGrafico"
-                role="tablist"
-                aria-label="Visualização dos incidentes por turno"
-              >
-                <button
-                  type="button"
-                  id="abaTurnos"
-                  class="abaGrafico ativa"
-                  role="tab"
-                  aria-selected="true"
-                  aria-controls="painelTurnos"
-                  tabindex="0"
-                >
-                  Por turno
-                </button>
-                <button
-                  type="button"
-                  id="abaMapaCalor"
-                  class="abaGrafico"
-                  role="tab"
-                  aria-selected="false"
-                  aria-controls="painelMapaCalor"
-                  tabindex="-1"
-                >
-                  Mapa de calor
-                </button>
-              </div>
-            </div>
           </div>
-          <div
-            class="painelAba"
-            id="painelTurnos"
-            role="tabpanel"
-            aria-labelledby="abaTurnos"
-            tabindex="0"
-          >
-            <div class="areaGrafico">
-              <canvas id="graficoTurnos"></canvas>
-            </div>
-            <div class="resumoTurnos" id="resumoTurnos"></div>
+          <div class="mensagemGraficoIndisponivel" hidden></div>
+          <div class="areaGrafico">
+            <canvas id="graficoTurnos"></canvas>
           </div>
-          <div
-            class="painelAba"
-            id="painelMapaCalor"
-            role="tabpanel"
-            aria-labelledby="abaMapaCalor"
-            tabindex="0"
-            hidden
-          >
-            <div
-              class="mapaCalor"
-              id="mapaCalor"
-              role="grid"
-              aria-label="Quantidade de incidentes por dia da semana e turno de abertura"
-            ></div>
-          </div>
+          <div class="resumoTurnos" id="resumoTurnos"></div>
         </div>
       </section>
     </main>
-
-    <div class="fundoModal" id="modalExportar" hidden>
-      <div
-        class="janelaModal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tituloModal"
-      >
-        <h2 id="tituloModal">Exportar relatório</h2>
-        <p class="descricaoGrafico">
-          Escolha um mês ou defina as datas de início e fim.
-        </p>
-        <div class="atalhosMes" id="atalhosMes"></div>
-        <div class="camposData">
-          <label
-            >Data inicial<input
-              type="date"
-              id="dataInicial"
-              min="2025-11-03"
-              max="2026-10-31"
-          /></label>
-          <label
-            >Data final<input
-              type="date"
-              id="dataFinal"
-              min="2025-11-03"
-              max="2026-10-31"
-          /></label>
-        </div>
-        <p class="avisoModal" id="avisoModal"></p>
-        <div class="rodapeModal">
-          <button type="button" class="botaoSecundario" id="botaoCancelar">
-            Cancelar
-          </button>
-          <button type="button" class="botaoPrimario" id="botaoBaixar">
-            Baixar PDF
-          </button>
-        </div>
-      </div>
-    </div>
   </body>
 </html>

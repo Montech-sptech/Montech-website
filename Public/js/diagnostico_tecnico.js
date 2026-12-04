@@ -1,2510 +1,1606 @@
-
+/**
+ * Diagnóstico Técnico — controla filtros, consultas à API e a interface de investigação.
+ * Exibe KPIs e agregações calculadas no backend; o zoom usa as leituras já recebidas.
+ */
 "use strict";
 
-/* ==========================================
-   1. CONFIGURAÇÕES GERAIS
-   ========================================== */
+(() => {
+    /* 1. Configurações */
+    const $ = id => document.getElementById(id);
+    const texto = (id, valor) => { $(id).textContent = valor; };
+    const finito = Number.isFinite;
 
-const $ = id => document.getElementById(id);
+    const SEGUNDO = 1000;
+    const MINUTO = 60 * SEGUNDO;
+    const HORA = 60 * MINUTO;
+    const DIA = 24 * HORA;
+    const PASSO = 10 * SEGUNDO;
+    const FUSO = "America/Sao_Paulo";
+    const API = "/diagnosticoTecnico";
+    const LINHAS_PAGINA = 20;
 
-const SEGUNDO = 1000;
-const MINUTO = 60 * SEGUNDO;
-const HORA = 60 * MINUTO;
-const DIA = 24 * HORA;
-
-const PASSO = 10 * SEGUNDO;
-const FUSO = "America/Sao_Paulo";
-
-// Horário de referência fixo da simulação.
-const AGORA = Math.floor(Date.now() / PASSO) * PASSO;
-
-const RECURSOS = {
-  cpu: {
-    nome: "CPU",
-    unidade: "%",
-    limite: 80,
-    base: 48,
-    amplitude: 6,
-    impulso: 39
-  },
-
-  temperatura: {
-    nome: "Temperatura CPU",
-    unidade: "°C",
-    limite: 78,
-    base: 56,
-    amplitude: 6,
-    impulso: 30
-  },
-
-  ram: {
-    nome: "RAM",
-    unidade: "%",
-    limite: 85,
-    base: 64,
-    amplitude: 4,
-    impulso: 29
-  },
-
-  disco: {
-    nome: "Disco",
-    unidade: "%",
-    limite: 90,
-    base: 71,
-    amplitude: 2,
-    impulso: 23
-  },
-
-  swap: {
-    nome: "Swap",
-    unidade: "%",
-    limite: 70,
-    base: 36,
-    amplitude: 3,
-    impulso: 43
-  },
-
-  rede: {
-    nome: "Rede",
-    unidade: "MB/s",
-    limite: 65,
-    base: 24,
-    amplitude: 6,
-    impulso: 52
-  }
-};
-
-const NOMES = Object.keys(RECURSOS);
-const SERVIDORES = ["AIS", "SPA", "SDV"];
-
-const CORES = {
-  azul: "#4fa3ff",
-  ciano: "#5fd0ef",
-  vermelho: "#ff6b7a",
-  roxo: "#a78bfa"
-};
-
-const LINHAS_PAGINA = 20;
-
-const cache = new Map();
-
-const estado = {
-  servidor: "AIS",
-  recurso: "cpu",
-  periodo: "24",
-  data: "",
-
-  episodioId: "",
-  zoom: false,
-
-  bins: [],
-  episodios: [],
-  resolucao: PASSO,
-
-  pagina: 0,
-  selecionado: -1,
-
-  busca: "",
-  filtroTabela: "todas"
-};
-
-let grafico = null;
-let ajudaFixada = null;
-
-
-/* ==========================================
-   2. FORMATAÇÃO
-   ========================================== */
-
-function numero(valor, casas = 1) {
-  return Number(valor).toLocaleString("pt-BR", {
-    minimumFractionDigits: casas,
-    maximumFractionDigits: casas
-  });
-}
-
-function unidade(valor, config) {
-  if (
-    valor === null ||
-    valor === undefined ||
-    !Number.isFinite(valor)
-  ) {
-    return "—";
-  }
-
-  return config.unidade === "%"
-    ? `${numero(valor)}%`
-    : `${numero(valor)} ${config.unidade}`;
-}
-
-function unidadeExcedente(config) {
-  return config.unidade === "%"
-    ? "pp"
-    : config.unidade;
-}
-
-function duracao(segundos) {
-  segundos = Math.max(0, Math.round(segundos));
-
-  if (segundos < 60) {
-    return `${segundos} s`;
-  }
-
-  const horas = Math.floor(segundos / 3600);
-  const minutos = Math.floor((segundos % 3600) / 60);
-
-  return horas > 0
-    ? `${horas}h ${minutos}min`
-    : `${minutos} min`;
-}
-
-function dataHora(timestamp) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: FUSO,
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(timestamp);
-}
-
-function dataHoraSegundos(timestamp) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: FUSO,
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
-  }).format(timestamp);
-}
-
-function horario(timestamp) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: FUSO,
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(timestamp);
-}
-
-function dataISO(timestamp) {
-  // São Paulo utiliza UTC-3 nas datas
-  // deste protótipo.
-  return new Date(timestamp - 3 * HORA)
-    .toISOString()
-    .slice(0, 10);
-}
-
-function escapar(texto) {
-  return String(texto).replace(
-    /[&<>"']/g,
-    caractere => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    })[caractere]
-  );
-}
-
-function limitar(valor, minimo, maximo) {
-  return Math.max(minimo, Math.min(maximo, valor));
-}
-
-function percentil(valoresOrdenados, p) {
-  if (!valoresOrdenados.length) return null;
-
-  const posicao =
-    (valoresOrdenados.length - 1) * p;
-
-  const inferior = Math.floor(posicao);
-  const superior = Math.ceil(posicao);
-
-  if (inferior === superior) {
-    return valoresOrdenados[inferior];
-  }
-
-  const peso = posicao - inferior;
-
-  return (
-    valoresOrdenados[inferior] * (1 - peso) +
-    valoresOrdenados[superior] * peso
-  );
-}
-
-
-/* ==========================================
-   3. BUSCA EFICIENTE POR INTERVALO
-   ========================================== */
-
-function indiceInicial(dados, instante) {
-  let inicio = 0;
-  let fim = dados.length;
-
-  while (inicio < fim) {
-    const meio = Math.floor(
-      (inicio + fim) / 2
-    );
-
-    if (dados[meio].t < instante) {
-      inicio = meio + 1;
-    } else {
-      fim = meio;
-    }
-  }
-
-  return inicio;
-}
-
-// O fim do intervalo é exclusivo.
-function filtrarIntervalo(dados, inicio, fim) {
-  const a = indiceInicial(dados, inicio);
-  const b = indiceInicial(dados, fim);
-
-  return dados.slice(a, b);
-}
-
-
-/* ==========================================
-   4. DATAS E PERÍODOS
-   ========================================== */
-
-const HOJE = dataISO(AGORA);
-
-const INICIO_HOJE = Date.parse(
-  `${HOJE}T00:00:00-03:00`
-);
-
-// Sete dias corridos, incluindo hoje.
-const DATA_MINIMA = dataISO(
-  INICIO_HOJE - 6 * DIA
-);
-
-function configurarCalendario() {
-  const campo = $("data-alvo");
-
-  campo.min = DATA_MINIMA;
-  campo.max = HOJE;
-  campo.value = HOJE;
-
-  estado.data = HOJE;
-}
-
-function intervaloInvestigacao() {
-  if (estado.periodo === "data") {
-    const data = estado.data || HOJE;
-
-    const inicio = Date.parse(
-      `${data}T00:00:00-03:00`
-    );
-
-    const fim = Math.min(
-      inicio + DIA,
-      AGORA + PASSO
-    );
-
-    return {
-      inicio,
-      fim,
-      nome:
-        `Dia ${data.split("-").reverse().join("/")}`
+    const RECURSOS = {
+        cpu: { nome: "CPU", unidade: "%" },
+        temperatura: { nome: "Temperatura CPU", unidade: "°C" },
+        ram: { nome: "RAM", unidade: "%" },
+        disco: { nome: "Disco", unidade: "%" },
+        swap: { nome: "Swap", unidade: "bytes" },
+        rede: { nome: "Rede", unidade: "MiB/s" }
     };
-  }
 
-  const horas = Number(estado.periodo);
+    const NOMES = Object.keys(RECURSOS);
+    const PERIODOS = { 1: "1h", 6: "6h", 24: "24h", 72: "3d", 168: "7d", data: "24h" };
 
-  const nomes = {
-    1: "Última hora",
-    6: "Últimas 6 horas",
-    24: "Últimas 24 horas",
-    72: "Últimos 3 dias",
-    168: "Últimos 7 dias"
-  };
+    const CORES = {
+        azul: "#4fa3ff",
+        ciano: "#5fd0ef",
+        vermelho: "#ff6b7a",
+        roxo: "#a78bfa"
+    };
 
-  return {
-    inicio: AGORA - horas * HORA + PASSO,
-    fim: AGORA + PASSO,
-    nome: nomes[horas]
-  };
-}
+    // Centraliza os filtros e o estado visual; a resposta da API é a fonte dos dados.
+    const estado = {
+        servidor: "",
+        recurso: "cpu",
+        periodo: "24",
+        data: "",
+        resposta: null,
+        intervaloVisivel: null,
+        episodioId: "",
+        zoom: false,
+        bins: [],
+        episodios: [],
+        resolucao: PASSO,
+        pagina: 0,
+        selecionado: -1,
+        busca: "",
+        filtroTabela: "todas"
+    };
 
+    let grafico = null;
+    let requisicaoAtual = null;
+    let timerConsulta = null;
+    let ajudaFixada = null;
+    let configuracaoServidor = null;
+    let indicesCache = null;
+    let ultimoHover = -1;
 
-/* ==========================================
-   5. AGRUPAMENTOS DEFINIDOS
-   ========================================== */
+    const filtroIds = {
+        todas: "filtro-todas",
+        dados: "filtro-dados",
+        acima: "filtro-acima"
+    };
 
-function passoVisualizacao() {
-  // Zoom sempre mostra coletas de 10 segundos.
-  if (estado.zoom) {
-    return PASSO;
-  }
+    /* 2. Formatação e utilidades */
 
-  switch (estado.periodo) {
-    case "1":
-      return MINUTO;
-
-    case "6":
-      return 5 * MINUTO;
-
-    case "24":
-    case "data":
-      return 15 * MINUTO;
-
-    case "72":
-      return 30 * MINUTO;
-
-    case "168":
-      return 45 * MINUTO;
-
-    default:
-      return 15 * MINUTO;
-  }
-}
-
-function nomeResolucao(passo) {
-  const nomes = {
-    [PASSO]: "Coletas individuais: 10 segundos",
-    [MINUTO]: "Agrupamento: 1 minuto",
-    [5 * MINUTO]: "Agrupamento: 5 minutos",
-    [15 * MINUTO]: "Agrupamento: 15 minutos",
-    [30 * MINUTO]: "Agrupamento: 30 minutos",
-    [45 * MINUTO]: "Agrupamento: 45 minutos"
-  };
-
-  return nomes[passo] || "Agrupamento variável";
-}
-
-
-/* ==========================================
-   6. DADOS SIMULADOS
-   ========================================== */
-
-/*
-  Estes dados são fictícios.
-
-  Na integração real, a função carregarSerie()
-  será substituída por uma consulta à API
-  que utilizará os dados da Silver.
-
-  Os limites também deverão vir da
-  configuração real de cada recurso.
-*/
-
-function valorSimulado(timestamp, recurso, servidor) {
-  const c = RECURSOS[recurso];
-
-  const dataLocal = new Date(
-    timestamp - 3 * HORA
-  );
-
-  const dia = dataLocal.getUTCDate();
-
-  const minutos =
-    dataLocal.getUTCHours() * 60 +
-    dataLocal.getUTCMinutes();
-
-  const indiceServidor =
-    SERVIDORES.indexOf(servidor);
-
-  const indiceRecurso =
-    NOMES.indexOf(recurso);
-
-  const fase = minutos / 1440 * 2 * Math.PI;
-
-  let valor =
-    c.base +
-    c.amplitude * Math.sin(fase - 1.2) +
-    2 * Math.sin(
-      timestamp / 79000 + indiceRecurso
-    ) +
-    1.2 * Math.cos(
-      timestamp / 47000 + indiceServidor
-    );
-
-  // Eventos artificiais para gerar desvios.
-  const deslocamento =
-    indiceServidor * 11 +
-    indiceRecurso * 2;
-
-  const eventos = [
-    { inicio: 8 * 60 + 35, duracao: 16 },
-    { inicio: 14 * 60 + 50, duracao: 13 }
-  ];
-
-  if (dia % 2 === 0) {
-    eventos.push({
-      inicio: 20 * 60 + 15,
-      duracao: 10
+    // Os formatadores são criados uma única vez.
+    const fmtData = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: FUSO, day: "2-digit", month: "2-digit",
+        hour: "2-digit", minute: "2-digit"
     });
-  }
 
-  for (const evento of eventos) {
-    const inicio = evento.inicio + deslocamento;
-    const fim = inicio + evento.duracao;
-
-    if (
-      minutos >= inicio &&
-      minutos < fim
-    ) {
-      const progresso =
-        (minutos - inicio) / evento.duracao;
-
-      valor +=
-        c.impulso * Math.sin(Math.PI * progresso);
-    }
-  }
-
-  return limitar(
-    valor,
-    0,
-    recurso === "temperatura" ? 110 : 100
-  );
-}
-
-function carregarSerie(servidor, recurso) {
-  const chave = `${servidor}-${recurso}`;
-
-  if (cache.has(chave)) {
-    return cache.get(chave);
-  }
-
-  const dados = [];
-
-  // Um dia adicional permite identificar
-  // episódios próximos ao início dos filtros.
-  const inicio = AGORA - 8 * DIA;
-
-  for (
-    let t = inicio;
-    t <= AGORA;
-    t += PASSO
-  ) {
-    dados.push({
-      t,
-      v: valorSimulado(
-        t,
-        recurso,
-        servidor
-      )
+    const fmtSegundos = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: FUSO, day: "2-digit", month: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit"
     });
-  }
 
-  const episodios = identificarEpisodios(
-    dados,
-    RECURSOS[recurso].limite,
-    chave
-  );
+    const fmtHora = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: FUSO, hour: "2-digit", minute: "2-digit"
+    });
 
-  const resultado = {
-    dados,
-    episodios
-  };
+    const fmtISO = new Intl.DateTimeFormat("en-GB", {
+        timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit"
+    });
 
-  cache.set(chave, resultado);
+    const formatosNumericos = new Map();
 
-  return resultado;
-}
+    function numero(valor, casas = 2) {
+        if (!finito(valor)) return "—";
 
-
-/* ==========================================
-   7. IDENTIFICAÇÃO DE EPISÓDIOS
-   ========================================== */
-
-/*
-  Regra provisória da demonstração:
-
-  - 3 coletas consecutivas acima do limite
-    confirmam um episódio.
-
-  - 3 coletas consecutivas no limite ou abaixo
-    confirmam a recuperação.
-
-  - O início é a primeira leitura acima
-    do limite da sequência confirmada.
-
-  - O fim é a primeira leitura da sequência
-    de recuperação confirmada.
-
-  - Gaps superiores a 15 segundos interrompem
-    a sequência; episódios interrompidos
-    por gaps não recebem fechamento confirmado.
-
-  Esta regra deverá ser validada com dados reais.
-*/
-
-function identificarEpisodios(dados, limite, chave) {
-  const episodios = [];
-
-  let consecutivasAcima = 0;
-  let inicioPendente = 0;
-  let picoPendente = -Infinity;
-
-  let ativo = null;
-
-  let consecutivasNormais = 0;
-  let inicioRecuperacao = 0;
-  let instanteAnterior = null;
-
-  function registrarInterrupcao(fim) {
-    if (!ativo) return;
-
-    ativo.fim = fim;
-    ativo.ativo = false;
-    ativo.interrompido = true;
-
-    episodios.push(ativo);
-    ativo = null;
-  }
-
-  for (const leitura of dados) {
-    // Evita unir coletas separadas por falhas.
-    if (
-      instanteAnterior !== null &&
-      leitura.t - instanteAnterior > 1.5 * PASSO
-    ) {
-      registrarInterrupcao(
-        instanteAnterior + PASSO
-      );
-
-      consecutivasAcima = 0;
-      consecutivasNormais = 0;
-    }
-
-    instanteAnterior = leitura.t;
-
-    const acima = leitura.v > limite;
-
-    if (!ativo) {
-      if (acima) {
-        if (consecutivasAcima === 0) {
-          inicioPendente = leitura.t;
-          picoPendente = leitura.v;
+        if (!formatosNumericos.has(casas)) {
+            formatosNumericos.set(casas, new Intl.NumberFormat("pt-BR", {
+                minimumFractionDigits: casas,
+                maximumFractionDigits: casas
+            }));
         }
 
-        consecutivasAcima++;
+        return formatosNumericos.get(casas).format(valor);
+    }
 
-        picoPendente = Math.max(
-          picoPendente,
-          leitura.v
+    const dataHora = t => finito(t) ? fmtData.format(t) : "—";
+    const dataHoraSegundos = t => finito(t) ? fmtSegundos.format(t) : "—";
+    const horario = t => fmtHora.format(t);
+
+    function dataISO(timestamp) {
+        const partes = Object.fromEntries(
+            fmtISO.formatToParts(timestamp).map(p => [p.type, p.value])
         );
 
-        if (consecutivasAcima >= 3) {
-          ativo = {
-            id: `${chave}-${inicioPendente}`,
-            inicio: inicioPendente,
-            fim: null,
-            pico: picoPendente,
-            ativo: true,
-            interrompido: false
-          };
+        return `${partes.year}-${partes.month}-${partes.day}`;
+    }
 
-          consecutivasAcima = 0;
-          consecutivasNormais = 0;
+    function escapar(valor) {
+        return String(valor).replace(/[&<>"']/g, c => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;",
+            '"': "&quot;", "'": "&#39;"
+        })[c]);
+    }
+
+    const limitar = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    function config(recurso = estado.recurso) {
+        return {
+            ...RECURSOS[recurso],
+            limite: null,
+            ...estado.resposta?.configuracoes?.[recurso]
+        };
+    }
+
+    const acimaLimite = (valor, c = config()) =>
+        finito(valor) && finito(c.limite) && valor > c.limite;
+
+    function unidade(valor, c = config()) {
+        if (!finito(valor)) return "—";
+
+        const casas = c.unidade === "MiB/s" ? 6 : c.unidade === "bytes" ? 0 : 2;
+        return `${numero(valor, casas)}${c.unidade === "%" ? "%" : ` ${c.unidade}`}`;
+    }
+
+    function duracao(segundos) {
+        if (!finito(segundos)) return "—";
+
+        segundos = Math.max(0, Math.round(segundos));
+
+        const h = Math.floor(segundos / 3600);
+        const m = Math.floor(segundos % 3600 / 60);
+        const s = segundos % 60;
+
+        return [h && `${h}h`, m && `${m}min`, s && `${s}s`]
+            .filter(Boolean).join(" ") || "0 s";
+    }
+
+    function nomeResolucao(passo) {
+        return passo === PASSO
+            ? "Coletas individuais: 10 segundos"
+            : `Agrupamento: ${passo / MINUTO} minuto${passo === MINUTO ? "" : "s"}`;
+    }
+
+    const episodioAtual = () =>
+        estado.episodios.find(e => e.id === estado.episodioId) || null;
+
+    const nomeServidor = () =>
+        estado.resposta?.servidor?.nomeServidor ||
+        $("servidor").selectedOptions[0]?.textContent || "—";
+
+    const botaoAjuda = (mensagem, rotulo = "Ver explicação") =>
+        `<button class="ajuda" type="button" data-ajuda="${escapar(mensagem)}"
+            aria-label="${escapar(rotulo)}">?</button>`;
+
+    /* 3. Calendário e filtros */
+
+    function configurarCalendario() {
+        const hoje = dataISO(Date.now());
+        const inicio = Date.parse(`${hoje}T00:00:00-03:00`);
+        const campo = $("data-alvo");
+
+        campo.min = dataISO(inicio - 6 * DIA);
+        campo.max = campo.value = estado.data = hoje;
+    }
+
+    function construirFiltros() {
+        const periodo = PERIODOS[estado.periodo];
+
+        if (!periodo) throw new Error("Período inválido.");
+
+        const filtros = new URLSearchParams({
+            recurso: estado.recurso,
+            periodo
+        });
+
+        // Uma data específica usa o dia civil de Brasília, limitado ao horário atual.
+        if (estado.periodo === "data") {
+            const inicio = Date.parse(`${estado.data}T00:00:00-03:00`);
+            const agora = Math.floor(Date.now() / PASSO) * PASSO;
+            const fim = Math.min(inicio + DIA, agora);
+
+            if (!finito(inicio) || inicio >= fim ||
+                estado.data < $("data-alvo").min ||
+                estado.data > $("data-alvo").max) {
+                throw new Error("Data de investigação inválida.");
+            }
+
+            filtros.set("inicio", String(inicio));
+            filtros.set("fim", String(fim));
         }
-      } else {
-        consecutivasAcima = 0;
-      }
 
-      continue;
+        return filtros.toString();
     }
 
-    if (acima) {
-      ativo.pico = Math.max(
-        ativo.pico,
-        leitura.v
-      );
+    /* 4. API */
 
-      consecutivasNormais = 0;
-    } else {
-      if (consecutivasNormais === 0) {
-        inicioRecuperacao = leitura.t;
-      }
+    async function consultarAPI(url, signal) {
+        const resposta = await fetch(url, {
+            credentials: "same-origin",
+            cache: "no-store",
+            signal
+        });
 
-      consecutivasNormais++;
+        const dados = await resposta.json().catch(() => null);
 
-      if (consecutivasNormais >= 3) {
-        ativo.fim = inicioRecuperacao;
-        ativo.ativo = false;
+        if (resposta.status === 401)
+            throw new Error("Sessão expirada. Faça login novamente.");
 
-        episodios.push(ativo);
+        if (resposta.status === 403)
+            throw new Error("Você não possui acesso a estes dados.");
 
-        ativo = null;
-        consecutivasNormais = 0;
-      }
-    }
-  }
+        if (!resposta.ok || !dados)
+            throw new Error(dados?.erro || "Não foi possível consultar os dados.");
 
-  // Episódio ainda ativo na última coleta.
-  if (ativo) {
-    ativo.fim = AGORA + PASSO;
-    ativo.ativo = true;
-
-    episodios.push(ativo);
-  }
-
-  return episodios;
-}
-
-
-/* ==========================================
-   8. EPISÓDIOS NO PERÍODO
-   ========================================== */
-
-function episodiosNoPeriodo(
-  episodios,
-  intervalo,
-  dados
-) {
-  return episodios
-    .filter(e =>
-      e.inicio < intervalo.fim &&
-      e.fim > intervalo.inicio
-    )
-    .map(e => {
-      const inicio = Math.max(
-        e.inicio,
-        intervalo.inicio
-      );
-
-      const fim = Math.min(
-        e.fim,
-        intervalo.fim
-      );
-
-      const leituras = filtrarIntervalo(
-        dados,
-        inicio,
-        fim
-      );
-
-      const picoPeriodo = leituras.length
-        ? Math.max(...leituras.map(r => r.v))
-        : null;
-
-      return {
-        ...e,
-        duracaoPeriodo: Math.max(
-          0,
-          (fim - inicio) / 1000
-        ),
-        picoPeriodo
-      };
-    });
-}
-
-function episodioAtual() {
-  return estado.episodios.find(
-    e => e.id === estado.episodioId
-  ) || null;
-}
-
-
-/* ==========================================
-   9. AGREGAÇÃO TEMPORAL
-   ========================================== */
-
-function agregarLeituras(dados, passo, limite) {
-  if (!dados.length) return [];
-
-  // Zoom: cada registro representa uma coleta.
-  if (passo === PASSO) {
-    return dados.map(r => ({
-      inicio: r.t,
-      fim: r.t + PASSO,
-      p10: r.v,
-      mediana: r.v,
-      p90: r.v,
-      maximo: r.v,
-      quantidade: 1,
-      acima: Number(r.v > limite)
-    }));
-  }
-
-  const resultado = [];
-
-  let janelaAtual = null;
-  let valores = [];
-
-  function finalizarJanela() {
-    if (!valores.length) return;
-
-    const ordenados = [...valores].sort(
-      (a, b) => a - b
-    );
-
-    resultado.push({
-      inicio: janelaAtual,
-      fim: janelaAtual + passo,
-
-      p10: percentil(ordenados, .10),
-      mediana: percentil(ordenados, .50),
-      p90: percentil(ordenados, .90),
-
-      maximo: ordenados[ordenados.length - 1],
-      quantidade: valores.length,
-
-      acima: valores.filter(
-        v => v > limite
-      ).length
-    });
-  }
-
-  for (const leitura of dados) {
-    const janela = Math.floor(
-      leitura.t / passo
-    ) * passo;
-
-    if (janelaAtual !== janela) {
-      finalizarJanela();
-
-      janelaAtual = janela;
-      valores = [];
+        return dados;
     }
 
-    valores.push(leitura.v);
-  }
-
-  finalizarJanela();
-
-  return resultado;
-}
-
-
-/* ==========================================
-   10. TOOLTIP EXPLICATIVO
-   ========================================== */
-
-function botaoAjuda(texto, rotulo = "Ver explicação") {
-  return `
-    <button
-      class="ajuda"
-      type="button"
-      data-ajuda="${escapar(texto)}"
-      aria-label="${escapar(rotulo)}"
-    >?</button>
-  `;
-}
-
-function esconderAjuda() {
-  $("ajuda-global").hidden = true;
-  ajudaFixada = null;
-}
-
-function mostrarAjuda(botao) {
-  if (!botao?.dataset.ajuda) return;
-
-  const popup = $("ajuda-global");
-
-  popup.textContent = botao.dataset.ajuda;
-  popup.hidden = false;
-
-  const alvo = botao.getBoundingClientRect();
-
-  const largura = popup.offsetWidth;
-  const altura = popup.offsetHeight;
-
-  const esquerda = limitar(
-    alvo.left + alvo.width / 2 - largura / 2,
-    12,
-    Math.max(
-      12,
-      window.innerWidth - largura - 12
-    )
-  );
-
-  let topo = alvo.top - altura - 9;
-
-  if (topo < 12) {
-    topo = alvo.bottom + 9;
-  }
-
-  if (topo + altura > window.innerHeight - 12) {
-    topo = Math.max(
-      12,
-      window.innerHeight - altura - 12
-    );
-  }
-
-  popup.style.left = `${esquerda}px`;
-  popup.style.top = `${topo}px`;
-}
-
-function configurarTooltips() {
-  document.addEventListener("mouseover", e => {
-    const botao = e.target.closest?.(".ajuda");
-
-    if (botao && !ajudaFixada) {
-      mostrarAjuda(botao);
-    }
-  });
-
-  document.addEventListener("mouseout", e => {
-    const botao = e.target.closest?.(".ajuda");
-
-    if (
-      botao &&
-      !ajudaFixada &&
-      !botao.contains(e.relatedTarget)
-    ) {
-      $("ajuda-global").hidden = true;
-    }
-  });
-
-  document.addEventListener("focusin", e => {
-    const botao = e.target.closest?.(".ajuda");
-
-    if (botao) {
-      mostrarAjuda(botao);
-    }
-  });
-
-  document.addEventListener("click", e => {
-    const botao = e.target.closest?.(".ajuda");
-
-    if (!botao) {
-      esconderAjuda();
-      return;
-    }
-
-    e.preventDefault();
-
-    if (ajudaFixada === botao) {
-      esconderAjuda();
-      return;
-    }
-
-    ajudaFixada = botao;
-    mostrarAjuda(botao);
-  });
-
-  document.addEventListener("keydown", e => {
-    if (e.key === "Escape") {
-      esconderAjuda();
-    }
-  });
-
-  window.addEventListener(
-    "scroll",
-    esconderAjuda,
-    true
-  );
-
-  window.addEventListener(
-    "resize",
-    esconderAjuda
-  );
-}
-
-
-/* ==========================================
-   11. KPIs
-   ========================================== */
-
-function renderizarKpis(intervalo, episodios) {
-  const c = RECURSOS[estado.recurso];
-
-  const tempoTotal = episodios.reduce(
-    (total, e) => total + e.duracaoPeriodo,
-    0
-  );
-
-  const picos = episodios
-    .map(e => e.picoPeriodo)
-    .filter(Number.isFinite);
-
-  const maiorPico = picos.length
-    ? Math.max(...picos)
-    : null;
-
-  const excedente = maiorPico === null
-    ? null
-    : Math.max(0, maiorPico - c.limite);
-
-  const maisLongo = episodios.length
-    ? [...episodios].sort(
-        (a, b) =>
-          b.duracaoPeriodo - a.duracaoPeriodo
-      )[0]
-    : null;
-
-  const itens = [
-    {
-      titulo: "Tempo total em desvio",
-      valor: duracao(tempoTotal),
-
-      detalhe:
-        `Tempo acumulado em ${episodios.length} episódio(s).`,
-
-      ajuda:
-        "Soma do tempo dos episódios confirmados dentro do período selecionado. Trechos fora do período não entram no cálculo."
-    },
-
-    {
-      titulo: "Episódios identificados",
-      valor: String(episodios.length),
-
-      detalhe:
-        `Ocorrências de ${c.nome} no período.`,
-
-      ajuda:
-        "Quantidade de episódios confirmados que ocorreram no período. Cada episódio é contado uma vez."
-    },
-
-    {
-      titulo: "Maior ultrapassagem",
-
-      valor: excedente === null
-        ? "—"
-        : `+${numero(excedente)} ${unidadeExcedente(c)}`,
-
-      detalhe: maiorPico === null
-        ? "Nenhum episódio confirmado."
-        : `Pico ${unidade(maiorPico, c)} · Limite ${unidade(c.limite, c)}`,
-
-      ajuda: c.unidade === "%"
-        ? "Diferença entre o maior pico de um episódio e o limite. pp significa pontos percentuais: 96% menos 80% = 16 pp."
-        : `Diferença entre o maior pico de um episódio e o limite operacional, em ${c.unidade}.`
-    },
-
-    {
-      titulo: "Episódio mais longo",
-
-      valor: maisLongo
-        ? duracao(maisLongo.duracaoPeriodo)
-        : "—",
-
-      detalhe: maisLongo
-        ? `${dataHora(maisLongo.inicio)} · ${
-            maisLongo.ativo
-              ? "Em andamento"
-              : maisLongo.interrompido
-                ? "Coleta interrompida"
-                : "Encerrado"
-          }`
-        : "Nenhum episódio confirmado.",
-
-      ajuda:
-        "Episódio que permaneceu mais tempo em desvio dentro do período investigado."
-    }
-  ];
-
-  $("kpis").innerHTML = itens.map(item => `
-    <article class="kpi">
-
-      <div class="kpi-cabecalho">
-        <span class="kpi-titulo">
-          ${escapar(item.titulo)}
-        </span>
-
-        ${botaoAjuda(
-          item.ajuda,
-          `Explicação: ${item.titulo}`
-        )}
-      </div>
-
-      <div class="valor-kpi">
-        ${escapar(item.valor)}
-      </div>
-
-      <small>${escapar(item.detalhe)}</small>
-
-    </article>
-  `).join("");
-}
-
-
-/* ==========================================
-   12. SEIS RECURSOS COMPACTOS
-   ========================================== */
-
-function renderizarComparacao(intervalo) {
-  const LARGURA = 160;
-  const TOPO = 5;
-  const BASE = 39;
-  const TOTAL_PONTOS = 32;
-
-  const html = NOMES.map(recurso => {
-    const c = RECURSOS[recurso];
-
-    const origem = carregarSerie(
-      estado.servidor,
-      recurso
-    );
-
-    const leituras = filtrarIntervalo(
-      origem.dados,
-      intervalo.inicio,
-      intervalo.fim
-    );
-
-    const pico = leituras.length
-      ? leituras.reduce(
-          (maior, r) => Math.max(maior, r.v),
-          -Infinity
-        )
-      : null;
-
-    const acimaLimite =
-      pico !== null && pico > c.limite;
-
-    const ativo =
-      recurso === estado.recurso;
-
-    const tamanhoGrupo = Math.max(
-      1,
-      Math.ceil(
-        leituras.length / TOTAL_PONTOS
-      )
-    );
-
-    const pontos = [];
-
-    for (
-      let i = 0;
-      i < leituras.length;
-      i += tamanhoGrupo
-    ) {
-      let maior = -Infinity;
-
-      const fim = Math.min(
-        i + tamanhoGrupo,
-        leituras.length
-      );
-
-      for (let j = i; j < fim; j++) {
-        maior = Math.max(
-          maior,
-          leituras[j].v
-        );
-      }
-
-      pontos.push(maior);
-    }
-
-    const teto = c.unidade === "%"
-      ? 100
-      : Math.max(
-          c.limite * 1.25,
-          (pico ?? 0) * 1.1,
-          1
+    async function carregarServidores() {
+        const resultado = await consultarAPI(`${API}/servidores`);
+
+        if (!Array.isArray(resultado.servidores))
+            throw new Error("Resposta inválida da API de servidores.");
+
+        const servidores = resultado.servidores.filter(s =>
+            Number.isSafeInteger(Number(s.idServidor)) &&
+            Number(s.idServidor) > 0 &&
+            typeof s.nomeServidor === "string"
         );
 
-    const x = indice =>
-      4 + (
-        pontos.length <= 1
-          ? 0
-          : indice / (pontos.length - 1) * 152
-      );
-
-    const y = valor =>
-      BASE -
-      limitar(valor / teto, 0, 1) *
-      (BASE - TOPO);
-
-    const caminho = pontos.map(
-      (valor, indice) =>
-        `${indice === 0 ? "M" : "L"}` +
-        `${x(indice).toFixed(2)} ` +
-        `${y(valor).toFixed(2)}`
-    ).join(" ");
-
-    const area = pontos.length
-      ? `${caminho} ` +
-        `L${x(pontos.length - 1)} ${BASE} ` +
-        `L${x(0)} ${BASE} Z`
-      : "";
-
-    const yLimite = y(c.limite);
-
-    const indicePico = pontos.length
-      ? pontos.reduce(
-          (melhor, valor, indice) =>
-            valor > pontos[melhor]
-              ? indice
-              : melhor,
-          0
-        )
-      : -1;
-
-    const corPico = acimaLimite
-      ? CORES.vermelho
-      : CORES.ciano;
-
-    const valorPico = pico === null
-      ? "—"
-      : unidade(pico, c);
-
-    const valorLimite =
-      unidade(c.limite, c);
-
-    const explicacao = [
-      `${c.nome} — Servidor ${estado.servidor}`,
-      `Maior valor: ${valorPico}`,
-      `Limite: ${valorLimite}`,
-      acimaLimite
-        ? "Houve leituras acima do limite."
-        : "Nenhuma leitura acima do limite.",
-      "A curva mostra máximos agrupados.",
-      "Um pico isolado não confirma um episódio."
-    ].join("\n");
-
-    return `
-      <button
-        class="mini ${ativo ? "ativo" : ""}"
-        type="button"
-        data-recurso="${recurso}"
-        aria-pressed="${ativo}"
-        aria-label="Investigar ${escapar(c.nome)}"
-        title="${escapar(explicacao)}"
-      >
-
-        <div class="mini-topo">
-          <span class="mini-nome">
-            ${escapar(c.nome)}
-          </span>
-
-          <span class="mini-pico ${
-            acimaLimite ? "alto" : ""
-          }">
-            Pico ${escapar(valorPico)}
-          </span>
-        </div>
-
-        <svg
-          class="mini-chart"
-          viewBox="0 0 ${LARGURA} 44"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-
-          <defs>
-            <linearGradient
-              id="mini-area-${recurso}"
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1"
-            >
-              <stop
-                offset="0%"
-                stop-color="${CORES.azul}"
-                stop-opacity=".26"
-              />
-              <stop
-                offset="100%"
-                stop-color="${CORES.azul}"
-                stop-opacity="0"
-              />
-            </linearGradient>
-
-            <clipPath id="mini-corte-${recurso}">
-              <rect
-                x="0"
-                y="0"
-                width="${LARGURA}"
-                height="${Math.max(0, yLimite)}"
-              />
-            </clipPath>
-          </defs>
-
-          <line
-            x1="0" y1="${BASE}"
-            x2="${LARGURA}" y2="${BASE}"
-            stroke="#334071"
-            stroke-width=".7"
-          />
-
-          <line
-            x1="0" y1="${yLimite}"
-            x2="${LARGURA}" y2="${yLimite}"
-            stroke="${CORES.vermelho}"
-            stroke-dasharray="4 4"
-            stroke-width="1"
-            opacity=".8"
-          />
-
-          <path
-            d="${area}"
-            fill="url(#mini-area-${recurso})"
-          />
-
-          <path
-            d="${caminho}"
-            fill="none"
-            stroke="${CORES.azul}"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-
-          <path
-            d="${caminho}"
-            fill="none"
-            stroke="${CORES.vermelho}"
-            stroke-width="2.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            clip-path="url(#mini-corte-${recurso})"
-          />
-
-          ${indicePico >= 0 ? `
-            <circle
-              cx="${x(indicePico)}"
-              cy="${y(pontos[indicePico])}"
-              r="3"
-              fill="${corPico}"
-              stroke="#0b1033"
-              stroke-width="1.2"
-            />
-          ` : ""}
-        </svg>
-
-        <div class="mini-rodape">
-          <span class="mini-limite">
-            Limite ${escapar(valorLimite)}
-          </span>
-
-          <span class="mini-status">
-            <i class="${
-              acimaLimite ? "alerta" : "normal"
-            }"></i>
-
-            ${
-              acimaLimite
-                ? "Pico acima"
-                : "Dentro do limite"
-            }
-          </span>
-        </div>
-
-      </button>
-    `;
-  }).join("");
-
-  $("comparacao").innerHTML = html;
-}
-
-
-/* ==========================================
-   13. SELETOR DE EPISÓDIOS
-   ========================================== */
-
-function renderizarSeletorEpisodios() {
-  $("episodio").innerHTML = `
-    <option value="">
-      Nenhum selecionado
-    </option>
-
-    ${estado.episodios.map((e, i) => `
-      <option value="${escapar(e.id)}">
-        Episódio ${i + 1} · ${dataHora(e.inicio)}
-      </option>
-    `).join("")}
-  `;
-
-  $("episodio").value = estado.episodioId;
-
-  $("zoom").disabled =
-    !estado.episodioId || estado.zoom;
-
-  $("voltar").hidden = !estado.zoom;
-}
-
-function renderizarResumoEpisodio() {
-  const e = episodioAtual();
-  const c = RECURSOS[estado.recurso];
-
-  if (!e) {
-    $("resumo-episodio").innerHTML = `
-    `;
-
-    return;
-  }
-
-  let situacao;
-
-  if (e.ativo) {
-    situacao = "Em andamento";
-  } else if (e.interrompido) {
-    situacao = "Interrompido por falta de coletas";
-  } else {
-    situacao = `Encerrado em ${dataHora(e.fim)}`;
-  }
-
-  $("resumo-episodio").innerHTML = `
-    <strong>Episódio selecionado:</strong>
-    início em ${dataHora(e.inicio)} ·
-    ${escapar(situacao)} ·
-    duração no período:
-    ${duracao(e.duracaoPeriodo)} ·
-    pico no período:
-    ${unidade(e.picoPeriodo, c)}.
-  `;
-}
-
-
-/* ==========================================
-   14. MARCAÇÕES DO GRÁFICO
-   ========================================== */
-
-const pluginMarcacoes = {
-  id: "marcacoesMontech",
-
-  beforeDatasetsDraw(chart) {
-    const { ctx, chartArea, scales } = chart;
-
-    if (!estado.bins.length) return;
-
-    ctx.save();
-
-    ctx.beginPath();
-    ctx.rect(
-      chartArea.left,
-      chartArea.top,
-      chartArea.right - chartArea.left,
-      chartArea.bottom - chartArea.top
-    );
-    ctx.clip();
-
-    // Episódios no intervalo visível.
-    for (const e of estado.episodios) {
-      const x1 = scales.x.getPixelForValue(
-        e.inicio
-      );
-
-      const x2 = scales.x.getPixelForValue(
-        e.fim
-      );
-
-      if (
-        x2 < chartArea.left ||
-        x1 > chartArea.right
-      ) {
-        continue;
-      }
-
-      const selecionado =
-        e.id === estado.episodioId;
-
-      ctx.fillStyle = selecionado
-        ? "rgba(167,139,250,.25)"
-        : "rgba(167,139,250,.07)";
-
-      ctx.fillRect(
-        x1,
-        chartArea.top,
-        Math.max(0, x2 - x1),
-        chartArea.bottom - chartArea.top
-      );
-    }
-
-    ctx.restore();
-  },
-
-  afterDraw(chart) {
-    if (estado.selecionado < 0) return;
-
-    const bin = estado.bins[
-      estado.selecionado
-    ];
-
-    if (!bin) return;
-
-    const meio = (bin.inicio + bin.fim) / 2;
-
-    const x = chart.scales.x.getPixelForValue(
-      meio
-    );
-
-    if (!Number.isFinite(x)) return;
-
-    const { ctx, chartArea } = chart;
-
-    ctx.save();
-
-    ctx.beginPath();
-    ctx.rect(
-      chartArea.left,
-      chartArea.top,
-      chartArea.right - chartArea.left,
-      chartArea.bottom - chartArea.top
-    );
-    ctx.clip();
-
-    ctx.strokeStyle = "#ffffffbb";
-    ctx.setLineDash([4, 4]);
-
-    ctx.beginPath();
-    ctx.moveTo(x, chartArea.top);
-    ctx.lineTo(x, chartArea.bottom);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-};
-
-
-/* ==========================================
-   15. GRÁFICO TEMPORAL
-   ========================================== */
-
-function pontosSerie(chave) {
-  return estado.bins.map(bin => ({
-    x: (bin.inicio + bin.fim) / 2,
-    y: bin[chave]
-  }));
-}
-
-function destacarLinhaAoPassar(indice) {
-  document.querySelectorAll(
-    "#corpo-tabela tr[data-indice]"
-  ).forEach(tr => {
-    tr.classList.toggle(
-      "em-foco",
-      Number(tr.dataset.indice) === indice
-    );
-  });
-}
-
-function renderizarGrafico() {
-  const c = RECURSOS[estado.recurso];
-  const bins = estado.bins;
-
-  const bruto =
-    estado.resolucao === PASSO;
-
-  if (grafico) {
-    grafico.destroy();
-    grafico = null;
-  }
-
-  const datasets = [];
-
-  if (bruto) {
-    datasets.push({
-      label: "Leitura",
-      data: pontosSerie("mediana"),
-      borderColor: CORES.azul,
-      backgroundColor: CORES.azul,
-      borderWidth: 2,
-      pointRadius: 0,
-      pointHoverRadius: 4,
-      tension: .12
-    });
-  } else {
-    // Limite inferior da faixa.
-    datasets.push({
-      label: "P10",
-      data: pontosSerie("p10"),
-      borderColor: "transparent",
-      borderWidth: 0,
-      pointRadius: 0
-    });
-
-    // Faixa preenchida até o P10.
-    datasets.push({
-      label: "P90",
-      data: pontosSerie("p90"),
-      borderColor: "transparent",
-      borderWidth: 0,
-      pointRadius: 0,
-      backgroundColor: "rgba(79,163,255,.16)",
-      fill: {
-        target: 0,
-        above: "rgba(79,163,255,.16)",
-        below: "rgba(79,163,255,.16)"
-      }
-    });
-
-    datasets.push({
-      label: "Mediana (P50)",
-      data: pontosSerie("mediana"),
-      borderColor: CORES.azul,
-      borderWidth: 2,
-      pointRadius: 0,
-      pointHoverRadius: 4,
-      tension: .12
-    });
-
-    datasets.push({
-      label: "Máximo",
-      data: pontosSerie("maximo"),
-      borderColor: CORES.ciano,
-      borderWidth: 1.5,
-      pointRadius: 0,
-      pointHoverRadius: 4,
-      tension: .12
-    });
-  }
-
-  datasets.push({
-    label: "Limite operacional",
-    data: bins.map(bin => ({
-      x: (bin.inicio + bin.fim) / 2,
-      y: c.limite
-    })),
-    borderColor: CORES.vermelho,
-    borderWidth: 1.5,
-    borderDash: [6, 5],
-    pointRadius: 0,
-    tension: 0
-  });
-
-  const intervaloVisivel = bins.length
-    ? {
-        inicio: bins[0].inicio,
-        fim: bins[bins.length - 1].fim
-      }
-    : {
-        inicio: AGORA - HORA,
-        fim: AGORA + PASSO
-      };
-
-  grafico = new Chart(
-    $("grafico-temporal"),
-    {
-      type: "line",
-
-      data: {
-        datasets
-      },
-
-      plugins: [pluginMarcacoes],
-
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        parsing: false,
-
-        interaction: {
-          mode: "index",
-          intersect: false
-        },
-
-        onHover: (_evento, elementos) => {
-          const indice = elementos.length
-            ? elementos[0].index
-            : -1;
-
-          destacarLinhaAoPassar(indice);
-        },
-
-        onClick: (_evento, elementos) => {
-          if (!elementos.length) return;
-
-          selecionarJanela(
-            elementos[0].index
-          );
-        },
-
-        scales: {
-          x: {
-            type: "linear",
-            min: intervaloVisivel.inicio,
-            max: intervaloVisivel.fim,
-
-            grid: {
-              display: false
-            },
-
-            ticks: {
-              color: "#c9ccf5",
-              maxTicksLimit: 7,
-              maxRotation: 0,
-
-              callback: valor =>
-                estado.periodo === "72" ||
-                estado.periodo === "168"
-                  ? dataHora(valor)
-                  : horario(valor)
-            }
-          },
-
-          y: {
-            beginAtZero: true,
-            suggestedMax:
-              c.unidade === "°C" ? 110 : 100,
-
-            grid: {
-              color: "rgba(201,204,245,.11)"
-            },
-
-            ticks: {
-              color: "#c9ccf5",
-
-              callback: valor =>
-                c.unidade === "%"
-                  ? `${valor}%`
-                  : `${valor} ${c.unidade}`
-            }
-          }
-        },
-
-        plugins: {
-          legend: {
-            display: false
-          },
-
-          tooltip: {
-            backgroundColor: "#202957",
-            titleColor: "#ffffff",
-            bodyColor: "#ffffff",
-            borderColor: "#6975c7",
-            borderWidth: 1,
-            padding: 11,
-            displayColors: false,
-
-            // Um tooltip consolidado por janela.
-            filter: contexto =>
-              contexto.dataset.label ===
-                "Mediana (P50)" ||
-              contexto.dataset.label ===
-                "Leitura",
-
-            callbacks: {
-              title: itens => {
-                if (!itens.length) return "";
-
-                const bin = bins[
-                  itens[0].dataIndex
-                ];
-
-                if (bruto) {
-                  return (
-                    "Coleta: " +
-                    dataHoraSegundos(bin.inicio)
-                  );
-                }
-
-                return (
-                  `Janela: ${dataHora(bin.inicio)}` +
-                  ` até ${dataHora(bin.fim)}`
-                );
-              },
-
-              label: contexto => {
-                const bin = bins[
-                  contexto.dataIndex
-                ];
-
-                if (bruto) {
-                  return (
-                    "Leitura: " +
-                    unidade(bin.mediana, c)
-                  );
-                }
-
-                return [
-                  `P10: ${unidade(bin.p10, c)}`,
-                  `Mediana: ${unidade(bin.mediana, c)}`,
-                  `P90: ${unidade(bin.p90, c)}`,
-                  `Máximo: ${unidade(bin.maximo, c)}`
-                ];
-              },
-
-              afterBody: itens => {
-                if (!itens.length) return [];
-
-                const bin = bins[
-                  itens[0].dataIndex
-                ];
-
-                return [
-                  `Limite: ${unidade(c.limite, c)}`,
-                  `Leituras válidas: ${bin.quantidade}`,
-                  `Acima do limite: ${bin.acima}`
-                ];
-              }
-            }
-          }
+        const seletor = $("servidor");
+        seletor.replaceChildren();
+
+        if (!servidores.length) {
+            seletor.add(new Option("Nenhum servidor disponível", ""));
+            throw new Error("Nenhum servidor autorizado para este usuário.");
         }
-      }
-    }
-  );
-}
 
+        servidores.forEach(s => {
+            seletor.add(new Option(s.nomeServidor, String(s.idServidor)));
+        });
 
-/* ==========================================
-   16. FILTROS E ORDENAÇÃO DA TABELA
-   ========================================== */
-
-/*
-  O gráfico mantém ordem crescente.
-  A tabela usa ordem DECRESCENTE:
-  a última janela aparece primeiro.
-
-  A busca e o filtro são aplicados antes
-  da paginação.
-*/
-
-function indicesFiltradosTabela() {
-  const c = RECURSOS[estado.recurso];
-
-  const busca = estado.busca
-    .trim()
-    .toLowerCase();
-
-  const resultado = [];
-
-  // Percorre de trás para frente:
-  // MAIS RECENTE -> MAIS ANTIGO.
-  for (
-    let i = estado.bins.length - 1;
-    i >= 0;
-    i--
-  ) {
-    const bin = estado.bins[i];
-
-    if (
-      estado.filtroTabela === "acima" &&
-      bin.maximo <= c.limite
-    ) {
-      continue;
+        estado.servidor = seletor.value = String(servidores[0].idServidor);
+        seletor.disabled = false;
     }
 
-    if (busca) {
-      const dataFormatada = dataHora(
-        bin.inicio
-      ).replace(/,/g, "");
+    function validarResposta(r, servidor, recurso) {
+        const i = r?.intervalo;
 
-      const textoBusca = (
-        dataFormatada +
-        " " +
-        dataISO(bin.inicio)
-      ).toLowerCase();
+        if (!i || !r.servidor || !r.kpis ||
+            !r.configuracoes || !r.agregacoes ||
+            String(r.servidor.idServidor) !== servidor ||
+            r.recurso !== recurso ||
+            !Array.isArray(r.leituras) ||
+            !Array.isArray(r.episodios) ||
+            !Number.isSafeInteger(i.inicio) ||
+            !Number.isSafeInteger(i.fim) ||
+            i.inicio >= i.fim ||
+            i.passoMs !== PASSO ||
+            !Number.isSafeInteger(i.resolucaoMs) ||
+            i.resolucaoMs <= 0) {
+            throw new Error("Resposta inválida da API de diagnóstico.");
+        }
 
-      if (!textoBusca.includes(busca)) {
-        continue;
-      }
+        if (NOMES.some(nome =>
+            !r.configuracoes[nome] || !Array.isArray(r.agregacoes[nome]))) {
+            throw new Error("Resposta incompleta para os recursos.");
+        }
     }
 
-    resultado.push(i);
-  }
+    function mensagemStatus(r = estado.resposta) {
+        if (!r) return "Aguardando dados.";
 
-  return resultado;
-}
+        if (!r.leituras.length)
+            return "Não há leituras disponíveis para este recurso no período.";
 
-function atualizarBotoesFiltro() {
-  const todas =
-    estado.filtroTabela === "todas";
+        switch (r.status) {
+            case "sem_limite":
+                return "Recurso sem limite operacional cadastrado. Indicadores de desvio indisponíveis.";
 
-  $("filtro-todas").classList.toggle(
-    "ativo",
-    todas
-  );
+            case "sem_dados":
+                return "Não há dados no período selecionado.";
 
-  $("filtro-acima").classList.toggle(
-    "ativo",
-    !todas
-  );
+            case "qualidade_nao_verificada":
+                return "Não foi possível confirmar a qualidade das leituras.";
 
-  $("filtro-todas").setAttribute(
-    "aria-pressed",
-    String(todas)
-  );
+            case "cobertura_parcial":
+                return `Cobertura confirmada: ${numero(r.cobertura * 100)}%. Os indicadores consideram somente os episódios confirmados.`;
 
-  $("filtro-acima").setAttribute(
-    "aria-pressed",
-    String(!todas)
-  );
-}
+            case "ok":
+                return "Cobertura de coleta confirmada.";
 
-function limparFiltrosTabela() {
-  estado.busca = "";
-  estado.filtroTabela = "todas";
-  estado.pagina = 0;
-  estado.selecionado = -1;
+            default:
+                return "Dados disponíveis.";
+        }
+    }
 
-  $("busca-tabela").value = "";
+    function controlesTabela(habilitados) {
+        $("busca-tabela").disabled = !habilitados;
 
-  atualizarBotoesFiltro();
-}
+        for (const [filtro, id] of Object.entries(filtroIds)) {
+            $(id).disabled = !habilitados ||
+                (filtro === "acima" && !finito(config().limite));
+        }
+    }
 
+    function limparVisualizacao(carregando = false) {
+        Object.assign(estado, {
+            resposta: null,
+            intervaloVisivel: null,
+            bins: [],
+            episodios: [],
+            episodioId: "",
+            zoom: false
+        });
 
-/* ==========================================
-   17. SELEÇÃO SINCRONIZADA
-   ========================================== */
+        indicesCache = null;
+        ultimoHover = -1;
 
-function selecionarJanela(indice) {
-  if (
-    indice < 0 ||
-    indice >= estado.bins.length
-  ) {
-    return;
-  }
+        esconderAjuda();
+        limparFiltrosTabela();
+        controlesTabela(false);
 
-  let indices = indicesFiltradosTabela();
+        ["comparacao", "corpo-tabela", "cabecalho-tabela", "resumo-episodio"]
+            .forEach(id => $(id).replaceChildren());
 
-  // Se a janela escolhida no gráfico estiver
-  // oculta pelos filtros, mostra todas.
-  if (!indices.includes(indice)) {
-    estado.busca = "";
-    estado.filtroTabela = "todas";
+        const mensagens = {
+            "aeroporto-nome": "Aeroporto: —",
+            "ultima-coleta": "Última leitura: —",
+            "periodo-ativo": "Período: —",
+            resolucao: "Agrupamento: —",
+            "titulo-grafico": "Evolução temporal do recurso",
+            "descricao-grafico": "Aguardando dados.",
+            "texto-grafico": "",
+            "total-registros": "— registros",
+            "pagina-atual": "Página 1 de 1",
+            "detalhes-janela": "Aguardando dados."
+        };
 
-    $("busca-tabela").value = "";
+        Object.entries(mensagens).forEach(([id, mensagem]) => texto(id, mensagem));
 
-    atualizarBotoesFiltro();
+        $("pagina-anterior").disabled = true;
+        $("proxima-pagina").disabled = true;
+        atualizarLegendaGrafico(false);
 
-    indices = indicesFiltradosTabela();
-  }
+        $("legenda-limite").hidden = true;
 
-  estado.selecionado = indice;
+        $("area-grafico").classList.toggle("carregando", carregando);
+        $("grafico-temporal").style.visibility = "hidden";
 
-  const posicao = indices.indexOf(indice);
+        renderizarKpis();
+        renderizarSeletor();
+    }
 
-  estado.pagina = Math.floor(
-    posicao / LINHAS_PAGINA
-  );
+    // Cancela requisições antigas imediatamente.
+    // O pequeno debounce evita consultas ao trocar filtros rapidamente.
+    function agendarConsulta() {
+        clearTimeout(timerConsulta);
 
-  renderizarTabela(true);
+        if (requisicaoAtual) {
+            requisicaoAtual.abort();
+            requisicaoAtual = null;
+        }
 
-  if (grafico) {
-    grafico.update("none");
-  }
+        limparVisualizacao(true);
+        $("erro").hidden = true;
 
-  // Posiciona a linha no centro da área rolável.
-  const linha = document.querySelector(
-    `#corpo-tabela tr[data-indice="${indice}"]`
-  );
+        texto("status-diagnostico", "Carregando dados do servidor...");
 
-  if (linha) {
-    const rolagem = $("tabela-scroll");
+        timerConsulta = setTimeout(consultarDiagnostico, 150);
+    }
 
-    rolagem.scrollTop = Math.max(
-      0,
-      linha.offsetTop -
-        rolagem.offsetTop -
-        rolagem.clientHeight / 2
-    );
-  }
-}
+    async function consultarDiagnostico() {
+        const controle = new AbortController();
+        requisicaoAtual = controle;
 
+        const servidor = estado.servidor;
+        const recurso = estado.recurso;
+        const inicioConsulta = performance.now();
 
-/* ==========================================
-   18. DETALHES DA JANELA
-   ========================================== */
+        try {
+            if (!servidor) throw new Error("Nenhum servidor selecionado.");
 
-function renderizarDetalhesJanela() {
-  const indice = estado.selecionado;
-  const bin = estado.bins[indice];
+            const base = `${API}/servidores/${encodeURIComponent(servidor)}`;
 
-  if (!bin) {
-    $("detalhes-janela").innerHTML = `
-      <div class="detalhes-vazio">
-        Selecione uma linha para visualizar
-        os indicadores da janela.
-      </div>
-    `;
+            // Reutiliza apenas o nome/configuração de identificação
+            // do servidor atual. As métricas sempre passam pela API.
+            const configExistente = configuracaoServidor?.id === servidor;
 
-    return;
-  }
+            const [resultado, identificacao] = await Promise.all([
+                consultarAPI(
+                    `${base}/diagnostico?${construirFiltros()}`,
+                    controle.signal
+                ),
+                configExistente
+                    ? Promise.resolve(configuracaoServidor.dados)
+                    : consultarAPI(`${base}/configuracao`, controle.signal)
+            ]);
 
-  const c = RECURSOS[estado.recurso];
+            // Ignora respostas antigas caso os filtros tenham mudado durante a consulta.
+            if (requisicaoAtual !== controle) return;
 
-  const bruto =
-    estado.resolucao === PASSO;
+            validarResposta(resultado, servidor, recurso);
 
-  const titulo = bruto
-    ? `Coleta ${dataHoraSegundos(bin.inicio)}`
-    : `Janela ${dataHora(bin.inicio)}`;
+            configuracaoServidor = {
+                id: servidor,
+                dados: identificacao
+            };
 
-  const itens = bruto
-    ? [
-        ["Leitura", unidade(bin.mediana, c)],
-        ["Limite", unidade(c.limite, c)],
-        [
-          "Acima",
-          bin.acima ? "Sim" : "Não"
-        ]
-      ]
-    : [
-        ["P10", unidade(bin.p10, c)],
-        ["Mediana", unidade(bin.mediana, c)],
-        ["P90", unidade(bin.p90, c)],
-        ["Máximo", unidade(bin.maximo, c)],
-        ["Limite", unidade(c.limite, c)],
-        ["Leituras", String(bin.quantidade)]
-      ];
+            estado.resposta = resultado;
+            estado.episodios = resultado.episodios;
 
-  const situacao = bin.maximo > c.limite
-    ? `${bin.acima} leitura(s) acima do limite nesta janela. Isso não confirma, por si só, um episódio.`
-    : "Nenhuma leitura acima do limite nesta janela.";
+            const tempoAPI = performance.now() - inicioConsulta;
 
-  $("detalhes-janela").innerHTML = `
-    <div class="detalhes-titulo">
-      <strong>${escapar(titulo)}</strong>
-      <span>
-        ${bruto ? "Coleta individual" : "Valores agrupados"}
-      </span>
-    </div>
+            texto("aeroporto-nome",
+                identificacao.servidor?.nomeAeroporto ||
+                `Aeroporto ${resultado.servidor.idAeroporto}`
+            );
 
-    <div class="detalhes-grid">
-      ${itens.map(([nome, valor]) => `
-        <div class="detalhe-item">
-          <span>${escapar(nome)}</span>
-          <strong>${escapar(valor)}</strong>
-        </div>
-      `).join("")}
-    </div>
+            const ultima = resultado.leituras.reduce(
+                (maior, p) => finito(p.timestamp) ? Math.max(maior, p.timestamp) : maior,
+                -Infinity
+            );
 
-    <div class="detalhe-alerta">
-      ${escapar(situacao)}
-    </div>
-  `;
-}
+            texto("ultima-coleta", finito(ultima)
+                ? `Última leitura do recurso: ${dataHoraSegundos(ultima)}`
+                : "Última leitura no período: —"
+            );
 
+            texto("status-diagnostico", mensagemStatus());
 
-/* ==========================================
-   19. TABELA COM PAGINAÇÃO
-   ========================================== */
+            controlesTabela(true);
+            $("area-grafico").classList.remove("carregando");
+            $("grafico-temporal").style.visibility = "";
 
-function renderizarTabela(rolarParaTopo = false) {
-  const c = RECURSOS[estado.recurso];
+            const inicioRender = performance.now();
 
-  const bruto =
-    estado.resolucao === PASSO;
+            renderizarKpis();
+            renderizarComparacao();
+            renderizarVisao();
 
-  const indices = indicesFiltradosTabela();
+            console.info("[Diagnóstico] Desempenho", {
+                apiMs: Math.round(tempoAPI),
+                renderizacaoMs: Math.round(performance.now() - inicioRender),
+                leituras: resultado.leituras.length
+            });
 
-  const paginas = Math.max(
-    1,
-    Math.ceil(
-      indices.length / LINHAS_PAGINA
-    )
-  );
+        } catch (erro) {
+            if (erro.name === "AbortError" || requisicaoAtual !== controle) return;
 
-  estado.pagina = limitar(
-    estado.pagina,
-    0,
-    paginas - 1
-  );
+            controle.abort();
+            console.error("Diagnóstico Técnico:", erro);
 
-  // Cabeçalhos claros e explicativos.
-  const colunas = [
-    [
-      "Horário ↓",
-      "Registros do mais recente para o mais antigo."
-    ],
-    [
-      bruto ? "Leitura" : "Mediana",
-      bruto
-        ? "Valor registrado nesta coleta."
-        : "Valor central da janela: metade das leituras ficou nesse valor ou abaixo."
-    ],
-    [
-      bruto ? "Limite" : "Máximo",
-      bruto
-        ? "Limite operacional do recurso."
-        : "Maior leitura registrada na janela."
-    ],
-    [
-      "Situação",
-      "Pico acima indica que a maior leitura ultrapassou o limite. Não significa necessariamente um episódio confirmado."
-    ]
-  ];
+            limparVisualizacao();
+            $("erro").hidden = false;
+            texto("erro", erro.message);
+            texto("status-diagnostico", erro.message);
 
-  $("cabecalho-tabela").innerHTML = `
-    <tr>
-      ${colunas.map(([nome, ajuda]) => `
-        <th scope="col">
-          ${escapar(nome)}
-          ${botaoAjuda(ajuda)}
-        </th>
-      `).join("")}
-    </tr>
-  `;
+        } finally {
+            if (requisicaoAtual === controle) requisicaoAtual = null;
+        }
+    }
 
-  const inicio =
-    estado.pagina * LINHAS_PAGINA;
+    /* 5. Tooltips */
 
-  const fim = Math.min(
-    inicio + LINHAS_PAGINA,
-    indices.length
-  );
+    function esconderAjuda() {
+        $("ajuda-global").hidden = true;
+        ajudaFixada = null;
+    }
 
-  const visiveis = indices.slice(
-    inicio,
-    fim
-  );
+    function mostrarAjuda(botao) {
+        const popup = $("ajuda-global");
+        popup.textContent = botao.dataset.ajuda;
+        popup.hidden = false;
 
-  if (!visiveis.length) {
-    $("corpo-tabela").innerHTML = `
-      <tr>
-        <td colspan="4" class="linha-vazia">
-          Nenhum registro encontrado
-          para os filtros selecionados.
-        </td>
-      </tr>
-    `;
-  } else {
-    $("corpo-tabela").innerHTML =
-      visiveis.map(indice => {
-        const bin = estado.bins[indice];
+        const r = botao.getBoundingClientRect();
+        const w = popup.offsetWidth;
+        const h = popup.offsetHeight;
 
-        const acima =
-          bin.maximo > c.limite;
+        popup.style.left = `${limitar(r.left + r.width / 2 - w / 2,
+            12, Math.max(12, innerWidth - w - 12))}px`;
 
-        const mediana = unidade(
-          bin.mediana,
-          c
-        );
+        popup.style.top = `${limitar(
+            r.top - h - 9 < 12 ? r.bottom + 9 : r.top - h - 9,
+            12, Math.max(12, innerHeight - h - 12)
+        )}px`;
+    }
 
-        const terceiro = bruto
-          ? unidade(c.limite, c)
-          : unidade(bin.maximo, c);
+    function configurarTooltips() {
+        document.addEventListener("mouseover", e => {
+            const b = e.target.closest?.(".pagina .ajuda");
+            if (b && !ajudaFixada) mostrarAjuda(b);
+        });
 
-        const horarioLinha = bruto
-          ? dataHoraSegundos(bin.inicio)
-          : dataHora(bin.inicio);
+        document.addEventListener("mouseout", e => {
+            const b = e.target.closest?.(".pagina .ajuda");
+            if (b && !ajudaFixada && !b.contains(e.relatedTarget))
+                $("ajuda-global").hidden = true;
+        });
 
-        const situacao = acima
-          ? "Pico acima"
-          : "Dentro";
+        document.addEventListener("focusin", e => {
+            const b = e.target.closest?.(".pagina .ajuda");
+            if (b) mostrarAjuda(b);
+        });
 
-        return `
-          <tr
-            data-indice="${indice}"
-            tabindex="0"
-            aria-selected="${
-              indice === estado.selecionado
-            }"
-            class="${
-              indice === estado.selecionado
-                ? "selecionada"
-                : ""
-            }"
-          >
+        document.addEventListener("click", e => {
+            const b = e.target.closest?.(".pagina .ajuda");
 
-            <td>${escapar(horarioLinha)}</td>
+            if (!b || ajudaFixada === b) return esconderAjuda();
 
-            <td>${escapar(mediana)}</td>
+            e.preventDefault();
+            ajudaFixada = b;
+            mostrarAjuda(b);
+        });
 
-            <td class="${
-              acima ? "valor-alto" : ""
-            }">
-              ${escapar(terceiro)}
-            </td>
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape") esconderAjuda();
+        });
 
-            <td>
-              ${escapar(situacao)}
-            </td>
+        window.addEventListener("scroll", esconderAjuda, {
+            capture: true, passive: true
+        });
 
-          </tr>
+        window.addEventListener("resize", esconderAjuda);
+    }
+
+    /* 6. KPIs — calculados exclusivamente pelo backend */
+
+    function renderizarKpis() {
+        const k = estado.resposta?.kpis || {};
+        const c = config();
+
+        const detalhe = finito(k.episodiosIdentificados)
+            ? `${k.episodiosIdentificados} episódio(s) confirmado(s).`
+            : mensagemStatus();
+
+        const itens = [
+            [
+                "Tempo acima do limite",
+                duracao(k.tempoTotalEmDesvio),
+                finito(k.tempoTotalEmDesvio)
+                    ? "Em episódios de 60s ou mais."
+                    : mensagemStatus(),
+                "Tempo acumulado em episódios confirmados de pelo menos 60 segundos consecutivos acima do limite operacional, dentro do período selecionado. Picos isolados e intervalos sem dados não são contabilizados."
+            ],
+            [
+                "Episódios identificados",
+                finito(k.episodiosIdentificados) ? k.episodiosIdentificados : "—",
+                detalhe,
+                "Ocorrências confirmadas por pelo menos 60 segundos consecutivos."
+            ],
+            [
+                "Maior ultrapassagem",
+                finito(k.maiorUltrapassagem)
+                    ? `+${numero(k.maiorUltrapassagem)} ${c.unidade === "%" ? "pp" : c.unidade}`
+                    : "—",
+                finito(k.maiorPico)
+                    ? `Pico ${unidade(k.maiorPico)} · Limite ${unidade(c.limite)}`
+                    : detalhe,
+                "Diferença entre o maior pico de um episódio e o limite. pp significa pontos percentuais."
+            ],
+            [
+                "Episódio mais longo",
+                duracao(k.episodioMaisLongo),
+                k.episodioMaisLongoDetalhes
+                    ? `Início observado: ${dataHora(k.episodioMaisLongoDetalhes.inicio)}`
+                    : detalhe,
+                "Maior duração de um episódio dentro do período investigado."
+            ]
+        ];
+
+        $("kpis").innerHTML = itens.map(([titulo, valor, desc, ajuda]) => `
+            <article class="kpi">
+                <div class="kpi-cabecalho">
+                    <span class="kpi-titulo">${escapar(titulo)}</span>
+                    ${botaoAjuda(ajuda, `Explicação: ${titulo}`)}
+                </div>
+                <div class="valor-kpi">${escapar(valor)}</div>
+                <small>${escapar(desc)}</small>
+            </article>
+        `).join("");
+    }
+
+    /* 7. Comparação dos seis recursos */
+
+    function renderizarComparacao() {
+        if (!estado.resposta) return;
+
+        $("comparacao").innerHTML = NOMES.map(recurso => {
+            const c = config(recurso);
+            const valores = estado.resposta.agregacoes[recurso].map(p => p.maximo);
+            const validos = valores.filter(finito);
+            const pico = validos.length ? Math.max(...validos) : null;
+            const temLimite = finito(c.limite);
+            const alerta = acimaLimite(pico, c);
+            const ativo = recurso === estado.recurso;
+
+            const teto = c.unidade === "%"
+                ? Math.max(100, pico ?? 0)
+                : Math.max((pico ?? 0) * 1.1, (c.limite ?? 0) * 1.25,
+                    c.unidade === "°C" ? 110 : .000001);
+
+            const x = i => 4 + i * 152 / Math.max(1, valores.length - 1);
+            const y = v => 39 - limitar(v / teto, 0, 1) * 34;
+
+            const caminho = valores.map((v, i) =>
+                !finito(v) ? "" :
+                    `${i > 0 && finito(valores[i - 1]) ? "L" : "M"}${x(i)} ${y(v)}`
+            ).join(" ");
+
+            const situacao = pico === null ? "Sem dados"
+                : !temLimite ? "Sem limite"
+                    : alerta ? "Pico acima" : "Sem pico acima";
+
+            const explicacao = `${c.nome} — ${nomeServidor()}\nPico: ${unidade(pico, c)}\nLimite: ${unidade(c.limite, c)}\n${situacao}. Um pico isolado não confirma um episódio.`;
+
+            const linhaLimite = temLimite ? `
+                <defs>
+                    <clipPath id="corte-${recurso}">
+                        <rect width="160" height="${y(c.limite)}"/>
+                    </clipPath>
+                </defs>
+                <line x1="0" x2="160" y1="${y(c.limite)}" y2="${y(c.limite)}"
+                      stroke="${CORES.vermelho}" stroke-dasharray="4 4"/>
+            ` : "";
+
+            const curva = (cor, extra = "") =>
+                `<path d="${caminho}" fill="none" stroke="${cor}"
+                       stroke-width="2" stroke-linecap="round" ${extra}/>`;
+
+            // Desenha pontos isolados e máximos, sem criar centenas de círculos.
+            const pontos = valores.map((v, i) => {
+                if (!finito(v)) return "";
+
+                const isolado = !finito(valores[i - 1]) && !finito(valores[i + 1]);
+
+                if (!isolado && v !== pico) return "";
+
+                return `<circle cx="${x(i)}" cy="${y(v)}" r="${v === pico ? 3 : 2}"
+                    fill="${acimaLimite(v, c) ? CORES.vermelho : CORES.ciano}"/>`;
+            }).join("");
+
+            return `
+                <button class="mini ${ativo ? "ativo" : ""}" type="button"
+                    data-recurso="${recurso}" aria-pressed="${ativo}"
+                    aria-label="Investigar ${escapar(c.nome)}" title="${escapar(explicacao)}">
+
+                    <div class="mini-topo">
+                        <span class="mini-nome">${escapar(c.nome)}</span>
+                        <span class="mini-pico ${alerta ? "alto" : ""}">
+                            Pico ${escapar(unidade(pico, c))}
+                        </span>
+                    </div>
+
+                    <svg class="mini-chart" viewBox="0 0 160 44"
+                         preserveAspectRatio="none" aria-hidden="true">
+                        <line x1="0" x2="160" y1="39" y2="39" stroke="#334071"/>
+                        ${linhaLimite}
+                        ${curva(CORES.azul)}
+                        ${temLimite ? curva(CORES.vermelho, `clip-path="url(#corte-${recurso})"`) : ""}
+                        ${pontos}
+                    </svg>
+
+                    <div class="mini-rodape">
+                        <span class="mini-limite">Limite ${escapar(unidade(c.limite, c))}</span>
+                        <span class="mini-status">
+                            ${pico !== null && temLimite
+                    ? `<i class="${alerta ? "alerta" : "normal"}"></i>` : ""}
+                            ${situacao}
+                        </span>
+                    </div>
+                </button>
+            `;
+        }).join("");
+    }
+
+    /* 8. Episódios e zoom */
+
+    function renderizarSeletor() {
+        const seletor = $("episodio");
+
+        seletor.innerHTML = `<option value="">Nenhum selecionado</option>` +
+            estado.episodios.map((e, i) =>
+                `<option value="${escapar(e.id)}">Episódio ${i + 1} · ${dataHora(e.inicio)}</option>`
+            ).join("");
+
+        seletor.value = estado.episodioId;
+        seletor.disabled = !estado.episodios.length;
+        $("zoom").disabled = !episodioAtual() || estado.zoom;
+        $("voltar").hidden = !estado.zoom;
+    }
+
+    function renderizarResumo() {
+        const e = episodioAtual();
+
+        if (!e) {
+            texto("resumo-episodio", estado.episodios.length
+                ? "Selecione um episódio para consultar seus detalhes."
+                : finito(estado.resposta?.kpis?.episodiosIdentificados)
+                    ? "Nenhum episódio confirmado disponível."
+                    : "Não há informações suficientes para confirmar episódios."
+            );
+            return;
+        }
+
+        let situacao =
+            e.status === "fim_da_observacao" ? "Encerramento não confirmado" :
+                e.interrompido ? "Coleta interrompida" :
+                    e.ativo ? "Em andamento" :
+                        `Encerrado em ${dataHora(e.fim)}`;
+
+        if (e.inicioTruncado) situacao += " · Início parcialmente observado";
+
+        $("resumo-episodio").innerHTML = `
+            <strong>Episódio selecionado:</strong>
+            início observado em ${dataHoraSegundos(e.inicio)} ·
+            ${escapar(situacao)} · duração no período: ${duracao(e.duracaoPeriodo)} ·
+            pico no período: ${escapar(unidade(e.picoPeriodo))}.
         `;
-      }).join("");
-  }
-
-  $("total-registros").textContent =
-    `${indices.length} de ${estado.bins.length} registros`;
-
-  $("pagina-atual").textContent =
-    `Página ${estado.pagina + 1} de ${paginas}`;
-
-  $("pagina-anterior").disabled =
-    estado.pagina === 0;
-
-  $("proxima-pagina").disabled =
-    estado.pagina >= paginas - 1;
-
-  renderizarDetalhesJanela();
-
-  if (rolarParaTopo) {
-    $("tabela-scroll").scrollTop = 0;
-  }
-}
-
-
-/* ==========================================
-   20. ATUALIZAÇÃO DA DASHBOARD
-   ========================================== */
-
-function atualizarDashboard() {
-  const c = RECURSOS[estado.recurso];
-
-  const intervalo = intervaloInvestigacao();
-
-  const origem = carregarSerie(
-    estado.servidor,
-    estado.recurso
-  );
-
-  const leituras = filtrarIntervalo(
-    origem.dados,
-    intervalo.inicio,
-    intervalo.fim
-  );
-
-  estado.episodios = episodiosNoPeriodo(
-    origem.episodios,
-    intervalo,
-    origem.dados
-  );
-
-  // Limpa episódio se ele não existir
-  // no período investigado.
-  if (
-    !estado.episodios.some(
-      e => e.id === estado.episodioId
-    )
-  ) {
-    estado.episodioId = "";
-    estado.zoom = false;
-  }
-
-  // KPIs sempre usam todo o período.
-  renderizarKpis(
-    intervalo,
-    estado.episodios
-  );
-
-  renderizarComparacao(intervalo);
-  renderizarSeletorEpisodios();
-  renderizarResumoEpisodio();
-
-  let inicioVisual = intervalo.inicio;
-  let fimVisual = intervalo.fim;
-
-  const episodio = episodioAtual();
-
-  // Zoom: três minutos adicionais
-  // antes e depois da ocorrência.
-  if (estado.zoom && episodio) {
-    inicioVisual = Math.max(
-      intervalo.inicio,
-      episodio.inicio - 3 * MINUTO
-    );
-
-    fimVisual = Math.min(
-      intervalo.fim,
-      episodio.fim + 3 * MINUTO
-    );
-  }
-
-  const leiturasVisiveis = estado.zoom
-    ? filtrarIntervalo(
-        origem.dados,
-        inicioVisual,
-        fimVisual
-      )
-    : leituras;
-
-  estado.resolucao = passoVisualizacao();
-
-  estado.bins = agregarLeituras(
-    leiturasVisiveis,
-    estado.resolucao,
-    c.limite
-  );
-
-  estado.pagina = 0;
-  estado.selecionado = -1;
-
-  $("periodo-ativo").textContent =
-    `${intervalo.nome} · ` +
-    `${dataHora(intervalo.inicio)} até ` +
-    `${dataHora(intervalo.fim - PASSO)}`;
-
-  $("resolucao").textContent =
-    nomeResolucao(estado.resolucao);
-
-  $("titulo-grafico").textContent =
-    `Evolução temporal — ${c.nome}`;
-
-  $("descricao-grafico").textContent =
-    `Servidor ${estado.servidor} · ` +
-    `Limite operacional: ${unidade(c.limite, c)}` +
-    (estado.zoom ? " · Episódio ampliado" : "");
-
-  $("texto-grafico").textContent =
-    estado.resolucao === PASSO
-      ? "Cada ponto representa uma coleta de 10 segundos. Clique no gráfico para localizar a coleta na tabela."
-      : "Cada ponto resume uma janela. A faixa P10–P90 mostra aproximadamente 80% das leituras. Clique para consultar a janela na tabela.";
-
-  renderizarGrafico();
-  renderizarTabela(true);
-}
-
-
-/* ==========================================
-   21. EVENTOS
-   ========================================== */
-
-function configurarEventos() {
-  // Mudança de servidor.
-  $("servidor").addEventListener(
-    "change",
-    e => {
-      estado.servidor = e.target.value;
-      estado.episodioId = "";
-      estado.zoom = false;
-
-      limparFiltrosTabela();
-      atualizarDashboard();
     }
-  );
 
-  // Mudança de recurso.
-  $("recurso").addEventListener(
-    "change",
-    e => {
-      estado.recurso = e.target.value;
-      estado.episodioId = "";
-      estado.zoom = false;
+    // Usa as agregações da API na visão geral e as leituras de 10 s no zoom.
+    function prepararJanelas() {
+        const r = estado.resposta;
+        const c = config();
+        const e = episodioAtual();
+        const i = r.intervalo;
+        const ampliar = estado.zoom && e;
 
-      limparFiltrosTabela();
-      atualizarDashboard();
+        const inicio = ampliar ? Math.max(i.inicio, e.inicio - 3 * MINUTO) : i.inicio;
+        const fim = ampliar ? Math.min(i.fim, e.fim + 3 * MINUTO) : i.fim;
+
+        estado.intervaloVisivel = { inicio, fim };
+        estado.resolucao = ampliar ? PASSO : i.resolucaoMs;
+
+        if (ampliar) {
+            // Preserva lacunas no zoom; o contexto visível é limitado ao período solicitado.
+            const mapa = new Map(r.leituras.map(p => [p.timestamp, p]));
+
+            estado.bins = [];
+
+            for (let t = inicio; t < fim; t += PASSO) {
+                const p = mapa.get(t);
+                const v = finito(p?.valor) ? p.valor : null;
+
+                estado.bins.push({
+                    inicio: t,
+                    fim: Math.min(t + PASSO, fim),
+                    p10: v, mediana: v, p90: v, maximo: v,
+                    quantidade: v === null ? 0 : 1,
+                    acima: v === null || !finito(c.limite)
+                        ? null : Number(v > c.limite),
+                    qualidade: p?.qualidade || null
+                });
+            }
+        } else {
+            const passo = estado.resolucao;
+            // Contagem de leituras acima do limite não equivale à confirmação de um episódio.
+            const contagem = new Map();
+
+            if (finito(c.limite)) {
+                for (const p of r.leituras) {
+                    if (!acimaLimite(p.valor, c)) continue;
+
+                    const t = Math.floor(p.timestamp / passo) * passo;
+                    contagem.set(t, (contagem.get(t) || 0) + 1);
+                }
+            }
+
+            estado.bins = r.agregacoes[estado.recurso].map(b => ({
+                ...b,
+                inicio: Math.max(b.timestamp, inicio),
+                fim: Math.min(b.timestamp + passo, fim),
+                acima: finito(c.limite) && b.quantidade
+                    ? contagem.get(b.timestamp) || 0 : null
+            }));
+        }
+
+        indicesCache = null;
     }
-  );
 
-  // Mudança de período.
-  $("periodo").addEventListener(
-    "change",
-    e => {
-      estado.periodo = e.target.value;
+    /* 9. Chart.js — reutilização da instância */
 
-      $("campo-data").hidden =
-        estado.periodo !== "data";
+    const bruto = () => estado.resolucao === PASSO;
+    const xBin = b => bruto() ? b.inicio : (b.inicio + b.fim) / 2;
 
-      if (estado.periodo === "data") {
-        estado.data =
-          $("data-alvo").value || HOJE;
-      }
+    // Desenha os intervalos dos episódios e a seleção da tabela sobre o gráfico.
+    const pluginMarcacoes = {
+        id: "marcacoesMontech",
 
-      estado.episodioId = "";
-      estado.zoom = false;
+        beforeDatasetsDraw(chart) {
+            const { ctx, chartArea: a, scales } = chart;
+            if (!a || !scales.x) return;
 
-      limparFiltrosTabela();
-      atualizarDashboard();
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(a.left, a.top, a.width, a.height);
+            ctx.clip();
+
+            for (const e of estado.episodios) {
+                const x1 = scales.x.getPixelForValue(e.inicio);
+                const x2 = scales.x.getPixelForValue(e.fim);
+
+                if (x2 < a.left || x1 > a.right) continue;
+
+                ctx.fillStyle = e.id === estado.episodioId
+                    ? "rgba(167,139,250,.25)"
+                    : "rgba(167,139,250,.07)";
+
+                ctx.fillRect(x1, a.top, Math.max(0, x2 - x1), a.height);
+            }
+
+            ctx.restore();
+        },
+
+        afterDraw(chart) {
+            const bin = estado.bins[estado.selecionado];
+            const a = chart.chartArea;
+            if (!bin || !a) return;
+
+            const x = chart.scales.x.getPixelForValue(xBin(bin));
+
+            if (!finito(x) || x < a.left || x > a.right) return;
+
+            const ctx = chart.ctx;
+            ctx.save();
+            ctx.strokeStyle = "#ffffffbb";
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x, a.top);
+            ctx.lineTo(x, a.bottom);
+            ctx.stroke();
+            ctx.restore();
+        }
+    };
+
+    // Localiza a janela correspondente à posição horizontal do cursor.
+    function localizarJanela(evento, chart) {
+        const a = chart.chartArea;
+
+        if (!estado.resposta || !a || !finito(evento.x) ||
+            evento.x < a.left || evento.x > a.right) return -1;
+
+        const t = chart.scales.x.getValueForPixel(evento.x);
+        let inicio = 0;
+        let fim = estado.bins.length - 1;
+
+        while (inicio <= fim) {
+            const meio = Math.floor((inicio + fim) / 2);
+            const b = estado.bins[meio];
+
+            if (t < b.inicio) fim = meio - 1;
+            else if (t >= b.fim) inicio = meio + 1;
+            else return meio;
+        }
+
+        return -1;
     }
-  );
 
-  // Data específica.
-  $("data-alvo").addEventListener(
-    "change",
-    e => {
-      const valor = e.target.value;
+    function destacarLinha(indice) {
+        if (indice === ultimoHover) return;
 
-      if (
-        !valor ||
-        valor < DATA_MINIMA ||
-        valor > HOJE
-      ) {
-        e.target.value = HOJE;
-        estado.data = HOJE;
-      } else {
-        estado.data = valor;
-      }
+        $("corpo-tabela").querySelector(".em-foco")?.classList.remove("em-foco");
 
-      estado.episodioId = "";
-      estado.zoom = false;
+        $("corpo-tabela").querySelector(
+            `tr[data-indice="${indice}"]`
+        )?.classList.add("em-foco");
 
-      limparFiltrosTabela();
-      atualizarDashboard();
+        ultimoHover = indice;
     }
-  );
 
-  // Seleção de recurso pelo minigráfico.
-  $("comparacao").addEventListener(
-    "click",
-    e => {
-      const botao = e.target.closest(
-        "[data-recurso]"
-      );
+    function criarDatasets() {
+        const c = config();
 
-      if (!botao) return;
+        const pontos = chave => estado.bins.map(b => ({
+            x: xBin(b),
+            y: finito(b[chave]) ? b[chave] : null
+        }));
 
-      const recurso = botao.dataset.recurso;
+        const serie = (label, chave, cor, extra = {}) => ({
+            label,
+            data: pontos(chave),
+            borderColor: cor,
+            backgroundColor: cor,
+            borderWidth: 2,
+            pointRadius: estado.bins.length > 500
+                ? contexto => {
+                    const i = contexto.dataIndex;
+                    const b = estado.bins;
+                    return finito(b[i]?.[chave]) &&
+                        !finito(b[i - 1]?.[chave]) &&
+                        !finito(b[i + 1]?.[chave]) ? 2 : 0;
+                }
+                : 2,
+            pointHoverRadius: 4,
+            // Não liga pontos separados por ausência de dados.
+            spanGaps: false,
+            tension: 0,
+            ...extra
+        });
 
-      if (!RECURSOS[recurso]) return;
+        // A faixa P10–P90 representa a dispersão; no zoom, há uma única série de leituras.
+        const datasets = bruto()
+            ? [serie("Leitura", "mediana", CORES.azul)]
+            : [
+                serie("P10", "p10", "transparent", {
+                    borderWidth: 0, pointRadius: 0, pointHoverRadius: 0
+                }),
+                serie("P90", "p90", "transparent", {
+                    borderWidth: 0,
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    backgroundColor: "rgba(79,163,255,.16)",
+                    fill: { target: 0, above: "rgba(79,163,255,.16)", below: "rgba(79,163,255,.16)" }
+                }),
+                serie("Mediana (P50)", "mediana", CORES.azul),
+                serie("Máximo", "maximo", CORES.ciano, { borderWidth: 1.5 })
+            ];
 
-      estado.recurso = recurso;
-      estado.episodioId = "";
-      estado.zoom = false;
+        if (finito(c.limite)) {
+            datasets.push({
+                label: "Limite operacional",
+                data: estado.bins.map(b => ({ x: xBin(b), y: c.limite })),
+                borderColor: CORES.vermelho,
+                borderDash: [6, 5],
+                borderWidth: 1.5,
+                pointRadius: 0,
+                pointHoverRadius: 0,
+                tension: 0
+            });
+        }
 
-      $("recurso").value = recurso;
-
-      limparFiltrosTabela();
-      atualizarDashboard();
+        return datasets;
     }
-  );
 
-  // Seleção de episódio.
-  $("episodio").addEventListener(
-    "change",
-    e => {
-      estado.episodioId = e.target.value;
-      estado.zoom = false;
 
-      limparFiltrosTabela();
-      atualizarDashboard();
+    function criarOpcoesGrafico() {
+        const i = estado.intervaloVisivel;
+        const c = config();
+        const amplitude = i.fim - i.inicio;
+
+        const intervalos = [
+            PASSO,
+            30 * SEGUNDO,
+            MINUTO,
+            2 * MINUTO,
+            5 * MINUTO,
+            10 * MINUTO,
+            15 * MINUTO,
+            30 * MINUTO,
+            HORA,
+            2 * HORA,
+            4 * HORA,
+            6 * HORA,
+            12 * HORA,
+            DIA,
+            2 * DIA
+        ];
+
+        // Escolhe uma escala legível, com cerca de sete divisões independentemente do período.
+        const passoEixo = intervalos.find(
+            passo => passo >= amplitude / 7
+        ) || 2 * DIA;
+
+        const mostrarData =
+            dataISO(i.inicio) !== dataISO(i.fim - 1);
+
+        return {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            parsing: false,
+            color: "#c9ccf5",
+
+            interaction: {
+                mode: "index",
+                axis: "x",
+                intersect: false
+            },
+
+            onHover(evento, _, chart) {
+                destacarLinha(localizarJanela(evento, chart));
+            },
+
+            onClick(evento, _, chart) {
+                const indice = localizarJanela(evento, chart);
+
+                if (indice >= 0) selecionarJanela(indice);
+            },
+
+            scales: {
+                x: {
+                    type: "linear",
+                    min: i.inicio,
+                    max: i.fim,
+
+                    grid: {
+                        display: false
+                    },
+
+                    // Gera marcações alinhadas ao horário de Brasília.
+                    afterBuildTicks(scale) {
+                        const origem = 3 * HORA;
+
+                        const primeiro =
+                            Math.ceil((i.inicio - origem) / passoEixo) *
+                            passoEixo + origem;
+
+                        const ticks = [];
+
+                        for (let t = primeiro; t <= i.fim; t += passoEixo) {
+                            ticks.push({ value: t });
+                        }
+
+                        scale.ticks = ticks.length >= 2
+                            ? ticks
+                            : [{ value: i.inicio }, { value: i.fim }];
+                    },
+
+                    ticks: {
+                        color: "#c9ccf5",
+                        autoSkip: false,
+                        maxRotation: 0,
+
+                        callback(valor) {
+                            if (passoEixo < MINUTO)
+                                return dataHoraSegundos(valor);
+
+                            return mostrarData
+                                ? dataHora(valor)
+                                : horario(valor);
+                        }
+                    }
+                },
+
+                y: {
+                    beginAtZero: true,
+
+                    suggestedMax: c.unidade === "%" ? 100
+                        : c.unidade === "°C" ? 110
+                            : undefined,
+
+                    grid: {
+                        color: "rgba(201,204,245,.11)"
+                    },
+
+                    ticks: {
+                        color: "#c9ccf5",
+                        callback: valor => unidade(Number(valor))
+                    }
+                }
+            },
+
+            plugins: {
+                legend: { display: false },
+
+                tooltip: {
+                    backgroundColor: "#202957",
+                    titleColor: "#ffffff",
+                    bodyColor: "#ffffff",
+                    borderColor: "#6975c7",
+                    borderWidth: 1,
+                    padding: 11,
+                    displayColors: false,
+
+                    filter: contexto =>
+                        ["Mediana (P50)", "Leitura"].includes(
+                            contexto.dataset.label
+                        ),
+
+                    callbacks: {
+                        title(itens) {
+                            const b = estado.bins[itens[0]?.dataIndex];
+
+                            if (!b) return "";
+
+                            return bruto()
+                                ? `Coleta: ${dataHoraSegundos(b.inicio)}`
+                                : `${dataHora(b.inicio)} até ${dataHora(b.fim)}`;
+                        },
+
+                        label(contexto) {
+                            const b = estado.bins[contexto.dataIndex];
+
+                            if (!b) return "";
+
+                            return bruto()
+                                ? `Leitura: ${unidade(b.mediana)}`
+                                : [
+                                    `P10: ${unidade(b.p10)}`,
+                                    `Mediana: ${unidade(b.mediana)}`,
+                                    `P90: ${unidade(b.p90)}`,
+                                    `Máximo: ${unidade(b.maximo)}`
+                                ];
+                        },
+
+                        afterBody(itens) {
+                            const b = estado.bins[itens[0]?.dataIndex];
+
+                            if (!b) return [];
+
+                            return [
+                                `Limite: ${unidade(config().limite)}`,
+                                `Leituras disponíveis: ${b.quantidade}`,
+                                `Acima do limite: ${b.acima ?? "—"}`,
+
+                                ...(bruto() && b.qualidade
+                                    ? [`Qualidade: ${b.qualidade}`]
+                                    : [])
+                            ];
+                        }
+                    }
+                }
+            }
+        };
     }
-  );
 
-  // Zoom no episódio.
-  $("zoom").addEventListener(
-    "click",
-    () => {
-      if (!episodioAtual()) return;
 
-      estado.zoom = true;
-
-      limparFiltrosTabela();
-      atualizarDashboard();
+    function atualizarLegendaGrafico(leituraIndividual = false) {
+        $("legenda-mediana").hidden = leituraIndividual;
+        $("legenda-percentis").hidden = leituraIndividual;
+        $("legenda-maximo").hidden = leituraIndividual;
+        $("legenda-leitura").hidden = !leituraIndividual;
     }
-  );
 
-  // Voltar à visão completa.
-  $("voltar").addEventListener(
-    "click",
-    () => {
-      estado.zoom = false;
 
-      limparFiltrosTabela();
-      atualizarDashboard();
+    function renderizarGrafico() {
+        if (!estado.intervaloVisivel) return;
+
+        const datasets = criarDatasets();
+        const options = criarOpcoesGrafico();
+
+        atualizarLegendaGrafico(bruto());
+
+        $("legenda-limite").hidden = !finito(config().limite);;
+
+        if (!grafico) {
+            grafico = new Chart($("grafico-temporal"), {
+                type: "line",
+                data: { datasets },
+                options,
+                plugins: [pluginMarcacoes]
+            });
+        } else {
+            // Atualiza a instância existente, sem destruir o canvas.
+            grafico.setActiveElements([]);
+            grafico.tooltip?.setActiveElements([], { x: 0, y: 0 });
+            grafico.data.datasets = datasets;
+            grafico.options = options;
+            grafico.update("none");
+        }
     }
-  );
 
-  // Busca por data ou horário.
-  $("busca-tabela").addEventListener(
-    "input",
-    e => {
-      estado.busca = e.target.value;
-      estado.pagina = 0;
+    /* 10. Busca, filtros e paginação */
 
-      renderizarTabela(true);
+    function indicesFiltrados() {
+        const busca = estado.busca.trim().toLowerCase();
+        const filtro = estado.filtroTabela;
+
+        // Reutiliza o filtro calculado ao paginar; evita percorrer todas as janelas novamente.
+        if (indicesCache?.bins === estado.bins &&
+            indicesCache.busca === busca &&
+            indicesCache.filtro === filtro) {
+            return indicesCache.indices;
+        }
+
+        const indices = [];
+        const c = config();
+
+        for (let i = estado.bins.length - 1; i >= 0; i--) {
+            const b = estado.bins[i];
+
+            if (filtro === "dados" && !b.quantidade) continue;
+            if (filtro === "acima" && !acimaLimite(b.maximo, c)) continue;
+
+            if (busca) {
+                const alvo = `${dataHoraSegundos(b.inicio)} ${dataISO(b.inicio)}`
+                    .replace(/,/g, "").toLowerCase();
+
+                if (!alvo.includes(busca)) continue;
+            }
+
+            indices.push(i);
+        }
+
+        indicesCache = { bins: estado.bins, busca, filtro, indices };
+        return indices;
     }
-  );
 
-  // Filtro: todas.
-  $("filtro-todas").addEventListener(
-    "click",
-    () => {
-      estado.filtroTabela = "todas";
-      estado.pagina = 0;
-
-      atualizarBotoesFiltro();
-      renderizarTabela(true);
+    function atualizarBotoesFiltro() {
+        Object.entries(filtroIds).forEach(([filtro, id]) => {
+            const ativo = estado.filtroTabela === filtro;
+            $(id).classList.toggle("ativo", ativo);
+            $(id).setAttribute("aria-pressed", String(ativo));
+        });
     }
-  );
 
-  // Filtro: picos acima do limite.
-  $("filtro-acima").addEventListener(
-    "click",
-    () => {
-      estado.filtroTabela = "acima";
-      estado.pagina = 0;
+    function limparFiltrosTabela() {
+        Object.assign(estado, {
+            busca: "",
+            filtroTabela: "todas",
+            pagina: 0,
+            selecionado: -1
+        });
 
-      atualizarBotoesFiltro();
-      renderizarTabela(true);
+        $("busca-tabela").value = "";
+        indicesCache = null;
+        atualizarBotoesFiltro();
     }
-  );
 
-  // Página anterior = registros mais recentes.
-  $("pagina-anterior").addEventListener(
-    "click",
-    () => {
-      estado.pagina = Math.max(
-        0,
-        estado.pagina - 1
-      );
+    function selecionarJanela(indice) {
+        if (!estado.bins[indice]) return;
 
-      renderizarTabela(true);
+        let indices = indicesFiltrados();
+
+        if (!indices.includes(indice)) {
+            limparFiltrosTabela();
+            indices = indicesFiltrados();
+        }
+
+        estado.selecionado = indice;
+        estado.pagina = Math.floor(indices.indexOf(indice) / LINHAS_PAGINA);
+
+        renderizarTabela(true);
+
+        // Apenas redesenha a seleção, sem recalcular o gráfico.
+        grafico?.draw();
+
+        const linha = $("corpo-tabela").querySelector(`tr[data-indice="${indice}"]`);
+
+        if (linha) {
+            const area = $("tabela-scroll");
+
+            area.scrollTop += linha.getBoundingClientRect().top -
+                area.getBoundingClientRect().top -
+                area.clientHeight / 2 + linha.clientHeight / 2;
+        }
     }
-  );
 
-  // Próxima página = registros mais antigos.
-  $("proxima-pagina").addEventListener(
-    "click",
-    () => {
-      estado.pagina++;
-
-      renderizarTabela(true);
+    function situacaoJanela(b) {
+        if (!finito(b.maximo)) return "Sem dados";
+        if (!finito(config().limite)) return "Sem limite";
+        return acimaLimite(b.maximo) ? "Pico acima" : "Dentro";
     }
-  );
 
-  // Clique em uma linha.
-  $("corpo-tabela").addEventListener(
-    "click",
-    e => {
-      if (e.target.closest(".ajuda")) return;
+    /* 11. Tabela e detalhes */
 
-      const linha = e.target.closest(
-        "tr[data-indice]"
-      );
+    function renderizarDetalhes() {
+        const b = estado.bins[estado.selecionado];
 
-      if (!linha) return;
+        if (!b) {
+            texto("detalhes-janela", "Selecione uma linha para visualizar os indicadores.");
+            return;
+        }
 
-      selecionarJanela(
-        Number(linha.dataset.indice)
-      );
+        const c = config();
+
+        const itens = bruto()
+            ? [
+                ["Leitura", unidade(b.mediana)],
+                ["Limite", unidade(c.limite)],
+                ["Acima", b.acima === null ? "—" : b.acima ? "Sim" : "Não"],
+                ["Qualidade", b.qualidade || "—"]
+            ]
+            : [
+                ["P10", unidade(b.p10)],
+                ["Mediana", unidade(b.mediana)],
+                ["P90", unidade(b.p90)],
+                ["Máximo", unidade(b.maximo)],
+                ["Limite", unidade(c.limite)],
+                ["Leituras", b.quantidade]
+            ];
+
+        const situacao = !b.quantidade
+            ? "Nenhuma leitura disponível nesta janela."
+            : !finito(c.limite)
+                ? "Recurso sem limite operacional cadastrado."
+                : acimaLimite(b.maximo)
+                    ? `${b.acima} leitura(s) acima do limite. Isso não confirma, por si só, um episódio.`
+                    : "Nenhuma leitura acima do limite nesta janela.";
+
+        $("detalhes-janela").innerHTML = `
+            <div class="detalhes-titulo">
+                <strong>${bruto() ? "Coleta" : "Janela"} ${dataHoraSegundos(b.inicio)}</strong>
+                <span>${bruto() ? "Coleta individual" : "Valores agrupados"}</span>
+            </div>
+
+            <div class="detalhes-grid">
+                ${itens.map(([nome, valor]) => `
+                    <div class="detalhe-item">
+                        <span>${escapar(nome)}</span>
+                        <strong>${escapar(valor)}</strong>
+                    </div>
+                `).join("")}
+            </div>
+
+            <div class="detalhe-alerta">${escapar(situacao)}</div>
+        `;
     }
-  );
 
-  // Teclado na tabela.
-  $("corpo-tabela").addEventListener(
-    "keydown",
-    e => {
-      if (
-        e.key !== "Enter" &&
-        e.key !== " "
-      ) {
-        return;
-      }
+    function renderizarTabela(rolar = false) {
+        if (!estado.resposta) return;
 
-      if (e.target.closest(".ajuda")) {
-        return;
-      }
+        const c = config();
+        const indices = indicesFiltrados();
+        const paginas = Math.max(1, Math.ceil(indices.length / LINHAS_PAGINA));
 
-      const linha = e.target.closest(
-        "tr[data-indice]"
-      );
+        estado.pagina = limitar(estado.pagina, 0, paginas - 1);
 
-      if (!linha) return;
+        const inicio = estado.pagina * LINHAS_PAGINA;
+        const visiveis = indices.slice(inicio, inicio + LINHAS_PAGINA);
 
-      e.preventDefault();
+        const colunas = [
+            ["Horário ↓", "Registros mais recentes primeiro."],
+            [bruto() ? "Leitura" : "Mediana", "Valor registrado ou central da janela."],
+            [bruto() ? "Limite" : "Máximo", bruto() ? "Limite operacional." : "Maior leitura da janela."],
+            ["Situação", "Um pico acima do limite não confirma necessariamente um episódio."]
+        ];
 
-      selecionarJanela(
-        Number(linha.dataset.indice)
-      );
+        const cabecalho = $("cabecalho-tabela");
+        const modo = bruto() ? "bruto" : "agregado";
+
+        if (cabecalho.dataset.modo !== modo || !cabecalho.children.length) {
+            cabecalho.innerHTML = `<tr>${colunas.map(([nome, ajuda]) =>
+                `<th scope="col">${nome} ${botaoAjuda(ajuda)}</th>`
+            ).join("")}</tr>`;
+
+            cabecalho.dataset.modo = modo;
+        }
+
+        $("corpo-tabela").innerHTML = visiveis.length
+            ? visiveis.map(i => {
+                const b = estado.bins[i];
+                const alerta = acimaLimite(b.maximo, c);
+                const selecionado = i === estado.selecionado;
+
+                return `
+                    <tr data-indice="${i}" tabindex="0"
+                        aria-selected="${selecionado}"
+                        class="${selecionado ? "selecionada" : ""}">
+                        <td>${bruto() ? dataHoraSegundos(b.inicio) : dataHora(b.inicio)}</td>
+                        <td class="${bruto() && alerta ? "valor-alto" : ""}">
+                            ${escapar(unidade(b.mediana))}
+                        </td>
+                        <td class="${!bruto() && alerta ? "valor-alto" : ""}">
+                            ${escapar(unidade(bruto() ? c.limite : b.maximo))}
+                        </td>
+                        <td>${situacaoJanela(b)}</td>
+                    </tr>
+                `;
+            }).join("")
+            : `<tr><td colspan="4" class="linha-vazia">Nenhum registro encontrado para os filtros selecionados.</td></tr>`;
+
+        ultimoHover = -1;
+
+
+        const total = estado.bins.length;
+
+        const comDados = estado.bins.reduce(
+            (n, b) => n + Number(b.quantidade > 0),
+            0
+        );
+
+        const semDados = total - comDados;
+
+        const individual = bruto();
+
+        const tipoIntervalo = individual
+            ? "intervalos"
+            : "janelas";
+
+        const descricaoDados = individual
+            ? `${comDados} leituras disponíveis`
+            : `${comDados} com dados`;
+
+        const resumo =
+            `${total} ${tipoIntervalo} · ` +
+            `${descricaoDados} · ` +
+            `${semDados} sem dados`;
+
+        const filtroAplicado = indices.length !== total
+            ? ` · ${indices.length} após filtros`
+            : "";
+
+        texto(
+            "total-registros",
+            resumo + filtroAplicado
+        );
+
+
+        texto("pagina-atual", `Página ${estado.pagina + 1} de ${paginas}`);
+
+        $("pagina-anterior").disabled = estado.pagina === 0;
+        $("proxima-pagina").disabled = estado.pagina >= paginas - 1;
+
+        renderizarDetalhes();
+
+        if (rolar) $("tabela-scroll").scrollTop = 0;
     }
-  );
-}
+
+    /* 12. Atualizações visuais */
+
+    function renderizarVisao() {
+        if (!estado.resposta) return;
+
+        esconderAjuda();
+        prepararJanelas();
+
+        estado.pagina = 0;
+        estado.selecionado = -1;
+
+        const c = config();
+        const i = estado.resposta.intervalo;
+
+        texto("periodo-ativo",
+            `Período: ${dataHora(i.inicio)} até ${dataHora(i.fim)}`
+        );
+
+        texto("resolucao", nomeResolucao(estado.resolucao));
+        texto("titulo-grafico", `Evolução temporal — ${c.nome}`);
+
+        texto("descricao-grafico",
+            `Servidor ${nomeServidor()} · Limite operacional: ${unidade(c.limite)}` +
+            (estado.zoom ? " · Episódio ampliado" : "")
+        );
+
+        texto("texto-grafico",
+            !estado.resposta.leituras.length
+                ? "Não há leituras disponíveis para o recurso no período."
+                : estado.zoom
+                    ? "Leituras individuais de 10 segundos. Lacunas indicam ausência de dados."
+                    : "Mediana, P10, P90 e máximo por janela. Lacunas indicam ausência de dados. Somente leituras de qualidade confirmada identificam episódios."
+        );
+
+        renderizarSeletor();
+        renderizarResumo();
+        renderizarGrafico();
+        renderizarTabela(true);
+    }
+
+    /* 13. Eventos */
+
+    function configurarEventos() {
+        // Servidor e recurso utilizam a mesma regra de atualização.
+        ["servidor", "recurso"].forEach(id => {
+            $(id).addEventListener("change", e => {
+                estado[id] = e.target.value;
+                agendarConsulta();
+            });
+        });
+
+        $("periodo").addEventListener("change", e => {
+            estado.periodo = e.target.value;
+            $("campo-data").hidden = estado.periodo !== "data";
+            estado.data = $("data-alvo").value;
+            agendarConsulta();
+        });
+
+        $("data-alvo").addEventListener("change", e => {
+            estado.data = e.target.value;
+            agendarConsulta();
+        });
+
+        $("comparacao").addEventListener("click", e => {
+            const recurso = e.target.closest("[data-recurso]")?.dataset.recurso;
+
+            if (!NOMES.includes(recurso) || recurso === estado.recurso) return;
+
+            estado.recurso = $("recurso").value = recurso;
+            agendarConsulta();
+        });
+
+        $("episodio").addEventListener("change", e => {
+            estado.episodioId = e.target.value;
+            estado.zoom = false;
+            limparFiltrosTabela();
+            renderizarVisao();
+        });
 
 
-/* ==========================================
-   22. INICIALIZAÇÃO
-   ========================================== */
+        ["zoom", "voltar"].forEach(id => {
+            $(id).addEventListener("click", () => {
+                if (id === "zoom" && !episodioAtual()) return;
 
-function iniciar() {
-  if (typeof Chart === "undefined") {
-    $("erro").hidden = false;
+                estado.zoom = id === "zoom";
 
-    $("erro").textContent =
-      "Não foi possível carregar o Chart.js. " +
-      "Verifique a conexão com a internet.";
+                limparFiltrosTabela();
 
-    return;
-  }
+                // Prioriza as leituras disponíveis ao ampliar.
+                // Ao voltar, restaura a visualização completa.
+                if (estado.zoom) {
+                    estado.filtroTabela = "dados";
+                    atualizarBotoesFiltro();
+                }
 
-  Chart.defaults.color = "#c9ccf5";
+                // Não recalcula os KPIs nem consulta a API.
+                renderizarVisao();
+            });
+        });
 
-  Chart.defaults.font.family =
-    "Inter, Arial, sans-serif";
 
-  Chart.defaults.font.size = 13;
+        $("busca-tabela").addEventListener("input", e => {
+            estado.busca = e.target.value;
+            estado.pagina = 0;
+            renderizarTabela(true);
+        });
 
-  configurarCalendario();
-  configurarTooltips();
-  configurarEventos();
+        Object.entries(filtroIds).forEach(([filtro, id]) => {
+            $(id).addEventListener("click", () => {
+                estado.filtroTabela = filtro;
+                estado.pagina = 0;
+                atualizarBotoesFiltro();
+                renderizarTabela(true);
+            });
+        });
 
-  atualizarBotoesFiltro();
+        [["pagina-anterior", -1], ["proxima-pagina", 1]].forEach(([id, passo]) => {
+            $(id).addEventListener("click", () => {
+                estado.pagina += passo;
+                renderizarTabela(true);
+            });
+        });
 
-  $("ultima-coleta").textContent =
-    `Referência da simulação: ${dataHoraSegundos(AGORA)}`;
+        function selecionarLinha(e) {
+            if (e.target.closest(".ajuda")) return;
 
-  atualizarDashboard();
-}
+            const linha = e.target.closest("tr[data-indice]");
 
-iniciar();
+            if (linha) selecionarJanela(Number(linha.dataset.indice));
+        }
+
+        $("corpo-tabela").addEventListener("click", selecionarLinha);
+
+        $("corpo-tabela").addEventListener("keydown", e => {
+            if (!["Enter", " "].includes(e.key) || e.target.closest(".ajuda")) return;
+
+            e.preventDefault();
+            selecionarLinha(e);
+        });
+
+        $("grafico-temporal").addEventListener("mouseleave", () => destacarLinha(-1));
+    }
+
+    /* 14. Inicialização */
+
+    async function iniciar() {
+        if (typeof Chart === "undefined") {
+            $("erro").hidden = false;
+            texto("erro", "Não foi possível carregar o Chart.js.");
+            return;
+        }
+
+        estado.recurso = $("recurso").value;
+        estado.periodo = $("periodo").value;
+
+        configurarCalendario();
+        configurarTooltips();
+        configurarEventos();
+
+        const campos = ["servidor", "recurso", "periodo", "data-alvo"];
+        campos.forEach(id => { $(id).disabled = true; });
+
+        limparVisualizacao(true);
+        texto("status-diagnostico", "Carregando servidores autorizados...");
+
+        try {
+            await carregarServidores();
+
+            campos.forEach(id => { $(id).disabled = false; });
+
+            texto("status-diagnostico", "Carregando dados do servidor...");
+            await consultarDiagnostico();
+
+        } catch (erro) {
+            limparVisualizacao();
+            $("erro").hidden = false;
+            texto("erro", erro.message);
+            texto("status-diagnostico", erro.message);
+        }
+    }
+
+    iniciar();
+})();

@@ -111,6 +111,12 @@ test("mapeia severidades e limita os chamados aos ultimos 90 dias", async t => {
         resultado.incidentes.map(incidente => incidente.severidade),
         ["critico", "critico", "atencao"]
     );
+    assert.equal(
+        resultado.incidentes.find(incidente =>
+            incidente.dtInicio === agora - 3 * 60 * 60 * 1000
+        ).severidade,
+        "critico"
+    );
     assert.equal(resultado.incidentes.length, 3);
     assert.ok(
         resultado.incidentes.every(incidente => incidente.idServidor === 7)

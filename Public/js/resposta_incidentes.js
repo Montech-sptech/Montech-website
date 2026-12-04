@@ -717,6 +717,27 @@ function desenharGraficoDeTurnos(dias, severidade) {
     janelaAnterior.fim,
     severidade,
   );
+  var canvas = document.getElementById("graficoTurnos");
+  var cartao = canvas.closest(".cartaoGrafico");
+  var mensagem = cartao.querySelector(".mensagemGraficoIndisponivel");
+  var temDuracoesEncerradas =
+    duracoesDe(atuais).length > 0 || duracoesDe(anteriores).length > 0;
+
+  if (!temDuracoesEncerradas) {
+    mensagem.textContent =
+      "Não há incidentes encerrados nos períodos atual e anterior para calcular o tempo médio por turno.";
+    mensagem.hidden = false;
+    cartao.classList.add("indisponivel");
+    if (graficos.graficoTurnos) {
+      graficos.graficoTurnos.destroy();
+      delete graficos.graficoTurnos;
+    }
+    return;
+  }
+
+  mensagem.hidden = true;
+  cartao.classList.remove("indisponivel");
+
   function calcularDoTurno(lista, turno) {
     var doTurno = duracoesDe(
       lista.filter(function (i) {
@@ -1369,10 +1390,14 @@ function renderizarKpis(dias, severidade) {
   document.getElementById("gradeKpis").innerHTML = cartoes
     .map(function (cartao, posicao) {
       var classe = classeDoEstado(cartao.faixa.estado);
+      var classeCartao =
+        cartao.faixa.estado === "semBase"
+          ? cartao.variacao.classe
+          : classe;
       var idDica = "dicaFaixaKpi" + posicao;
       return (
         '<div class="cartaoKpi ' +
-        classe +
+        classeCartao +
         '"><div class="kpiTopo"><div class="kpiRotulo">' +
         cartao.rotulo +
         '</div><span class="seloKpi ' +

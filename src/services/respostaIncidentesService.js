@@ -81,8 +81,12 @@ function validarChamado(chamado, chave, servidor, contexto) {
     throw new Error("O chamado pertence a outro servidor.");
   }
 
-  // O exemplo de PROGRESSIVO representa o escalonamento para estado crítico.
-  const severidade = chamado.tipoChamado === "ATENCAO" ? "atencao" : "critico";
+  const severidadePorTipo = {
+    ATENCAO: "atencao",
+    CRITICO: "critico",
+    PROGRESSIVO: "critico",
+  };
+  const severidade = severidadePorTipo[chamado.tipoChamado];
 
   return {
     idServidor: servidor.idServidor,

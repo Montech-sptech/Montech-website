@@ -167,6 +167,13 @@ test("Nao confirma recursos sem mapeamento de qualidade", () => {
 
 // Simula os arquivos Silver e restaura o ambiente após o teste.
 function simularSilver(t, registros) {
+    const { cacheSilver } = require(
+        "../../src/services/cacheDiagnosticoService"
+    );
+
+    cacheSilver.limpar();
+
+    t.after(() => cacheSilver.limpar());
     const bucketOriginal = process.env.AWS_S3_BUCKET;
 
     process.env.AWS_S3_BUCKET = "bucket-teste";

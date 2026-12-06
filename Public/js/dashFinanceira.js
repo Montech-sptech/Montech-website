@@ -22,6 +22,16 @@ const formatarPct = (valor) =>
 const formatarPctComSinal = (valor) =>
   ehNumero(valor) ? (valor >= 0 ? "+" : "") + formatarPct(valor) : SEM_DADO;
 
+const calcularPctOrcamento = (valor, orcamento) => {
+  if (!ehNumero(valor) || !ehNumero(orcamento) || orcamento <= 0) return null;
+  return (valor / orcamento) * 100;
+};
+
+const calcularFolgaOrcamento = (projecao, orcamento) => {
+  if (!ehNumero(projecao) || !ehNumero(orcamento)) return null;
+  return orcamento - projecao;
+};
+
 const formatarTickEixoY = (valor) => {
   if (!Number.isFinite(Number(valor))) return String(valor);
 
@@ -116,15 +126,23 @@ function renderizarKpis(d) {
   $("period-subtitle").textContent = `Dia ${d.dias_decorridos} de ${rotuloMes(d)}`;
   $("budget-input").value = d.orcamento_mensal_brl ?? "";
 
+  const pctConsumido = calcularPctOrcamento(d.gasto_mes_brl, d.orcamento_mensal_brl);
+  const pctProjetado = calcularPctOrcamento(d.projecao_fechamento_brl, d.orcamento_mensal_brl);
+  const folga = calcularFolgaOrcamento(d.projecao_fechamento_brl, d.orcamento_mensal_brl);
+
+  const chipConsumido =
+    pctConsumido == null
+      ? "consumo indisponível"
+      : `${formatarPct(pctConsumido)} do orçamento definido`;
+
   definirKpi(
     "kpi-spent",
     formatarBrl(d.gasto_mes_brl),
-    formatarPct(d.orcamento_consumido_pct) + " do orçamento",
-    nivelOrcamento(d.orcamento_consumido_pct),
+    chipConsumido,
+    nivelOrcamento(pctConsumido),
     `com ${formatarPct(d.pct_mes_decorrido)} do mês decorrido (dia ${d.dias_decorridos} de ${d.dias_no_mes})`,
   );
 
-  const folga = d.folga_projetada_brl;
   const textoFolga =
     folga >= 0
       ? `folga de ${formatarBrl(folga)} até o orçamento`
@@ -132,8 +150,10 @@ function renderizarKpis(d) {
   definirKpi(
     "kpi-projection",
     formatarBrl(d.projecao_fechamento_brl),
-    formatarPct(d.projecao_consumo_pct) + " do orçamento",
-    nivelOrcamento(d.projecao_consumo_pct),
+    pctProjetado == null
+      ? "consumo projetado indisponível"
+      : `${formatarPct(pctProjetado)} do orçamento definido`,
+    nivelOrcamento(pctProjetado),
     ehNumero(folga) ? `${textoFolga} · ${d.dias_restantes} dias para o fechamento` : "",
   );
 

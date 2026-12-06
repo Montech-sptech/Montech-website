@@ -1,15 +1,22 @@
+
 /**
- * Processamento do Diagnóstico Técnico — recupera séries Gold, agrega os seis recursos
- * e organiza os limites operacionais. Delega à Silver a validação da qualidade das leituras
- * e ao episodiosService a identificação dos episódios e o cálculo das KPIs.
+ * Processamento do Diagnóstico Técnico.
+ *
+ * Recupera séries Gold, agrega os seis recursos,
+ * organiza os limites operacionais e delega
+ * a validação da qualidade e a identificação dos episódios.
  */
+
 "use strict";
 
 const {
-    lerSerieDiaria
-} = require("./s3Service");
+    lerSerieDiaria,
+    cacheGold
+} = require("./cacheDiagnosticoService");
+
 
 const PASSO_MS = 10000;
+
 
 const RECURSOS = [
     "cpu",
@@ -19,6 +26,7 @@ const RECURSOS = [
     "swap",
     "rede"
 ];
+
 
 const PERIODOS = {
     "1h": {
@@ -43,8 +51,10 @@ const PERIODOS = {
     }
 };
 
-// Cada período define a duração máxima da consulta e a resolução das agregações.
+
+// Define duração máxima e resolução temporal.
 function obterPeriodo(periodo) {
+
     if (!Object.hasOwn(PERIODOS, periodo)) {
         throw new Error("Periodo invalido.");
     }
@@ -52,8 +62,10 @@ function obterPeriodo(periodo) {
     return { ...PERIODOS[periodo] };
 }
 
-// Usa a data de São Paulo para localizar os arquivos diários da Gold.
+
+// Usa o fuso de São Paulo para localizar os arquivos Gold.
 function obterDataLocal(timestamp) {
+
     const partes = new Intl.DateTimeFormat("pt-BR", {
         timeZone: "America/Sao_Paulo",
         year: "numeric",
@@ -71,8 +83,10 @@ function obterDataLocal(timestamp) {
     return `${valores.year}-${valores.month}-${valores.day}`;
 }
 
-// Enumera as datas que intersectam [início, fim), sem incluir o instante final.
+
+// Enumera as datas pertencentes ao intervalo [início, fim).
 function obterDatasDoPeriodo(inicio, fim) {
+
     validarIntervalo(inicio, fim);
 
     const primeiraData = obterDataLocal(inicio);
@@ -89,6 +103,7 @@ function obterDatasDoPeriodo(inicio, fim) {
     );
 
     while (atual <= ultima) {
+
         datas.push(
             new Date(atual)
                 .toISOString()
@@ -101,7 +116,9 @@ function obterDatasDoPeriodo(inicio, fim) {
     return datas;
 }
 
+
 function validarIntervalo(inicio, fim) {
+
     if (
         !Number.isSafeInteger(inicio) ||
         !Number.isSafeInteger(fim) ||
@@ -112,8 +129,10 @@ function validarIntervalo(inicio, fim) {
     }
 }
 
-// Reconstrói timestamps a partir do início e do passo de 10 s de cada série Gold.
+
+// Reconstrói os timestamps das séries Gold.
 function normalizarSeries(arquivos, inicio, fim) {
+
     validarIntervalo(inicio, fim);
 
     const mapas = Object.fromEntries(
@@ -124,6 +143,7 @@ function normalizarSeries(arquivos, inicio, fim) {
     );
 
     for (const arquivo of arquivos) {
+
         if (arquivo === null) {
             continue;
         }
@@ -139,6 +159,7 @@ function normalizarSeries(arquivos, inicio, fim) {
         }
 
         for (const recurso of RECURSOS) {
+
             const valores = arquivo.series[recurso];
 
             if (!Array.isArray(valores)) {
@@ -148,6 +169,7 @@ function normalizarSeries(arquivos, inicio, fim) {
             }
 
             for (let i = 0; i < valores.length; i++) {
+
                 const timestamp =
                     arquivo.inicio +
                     i * arquivo.passoMs;
@@ -161,14 +183,14 @@ function normalizarSeries(arquivos, inicio, fim) {
 
                 const valor = valores[i];
 
-                // Null representa uma lacuna; zero é uma leitura válida.
+                // Null representa lacuna; zero é válido.
                 if (!Number.isFinite(valor)) {
                     continue;
                 }
 
                 const mapa = mapas[recurso];
 
-                // Duplicatas idênticas são consolidadas; valores conflitantes invalidam a série.
+                // Rejeita duplicatas com valores conflitantes.
                 if (
                     mapa.has(timestamp) &&
                     mapa.get(timestamp).valor !== valor
@@ -197,31 +219,40 @@ function normalizarSeries(arquivos, inicio, fim) {
     );
 }
 
-// Busca os arquivos diários e compartilha as Promises pelo cache da requisição.
 
+// Recupera séries Gold com dois níveis de reaproveitamento:
+// cache da requisição e cache interno entre requisições.
 async function carregarSeries({
     idEmpresa,
     idAeroporto,
     token,
     inicio,
     fim,
-    cacheSeries = new Map()
+    cacheSeries = new Map(),
+    metricasGold = {}
 }) {
+
     const datas = obterDatasDoPeriodo(inicio, fim);
 
     const arquivos = await Promise.all(
+
         datas.map(data => {
-            const chave = `${idEmpresa}/${idAeroporto}/${token}/${data}`;
+
+            const chave =
+                `${idEmpresa}/${idAeroporto}/${token}/${data}`;
 
             if (!cacheSeries.has(chave)) {
+
                 cacheSeries.set(
+
                     chave,
+
                     lerSerieDiaria({
                         idEmpresa,
                         idAeroporto,
                         token,
                         data
-                    })
+                    }, metricasGold)
                 );
             }
 
@@ -229,7 +260,9 @@ async function carregarSeries({
         })
     );
 
+    // Preserva a validação da identificação do arquivo.
     arquivos.forEach((arquivo, indice) => {
+
         if (
             arquivo !== null &&
             (
@@ -266,8 +299,9 @@ async function carregarSeries({
 }
 
 
-// Interpola entre os valores ordenados na posição (n - 1) × percentil.
+// Calcula percentis por interpolação linear.
 function calcularPercentil(valores, percentil) {
+
     if (
         valores.length === 0 ||
         !Number.isFinite(percentil) ||
@@ -302,11 +336,14 @@ function calcularPercentil(valores, percentil) {
     );
 }
 
-// Janelas sem leituras válidas mantêm as estatísticas nulas, não iguais a zero.
+
+// Estatísticas utilizadas no gráfico principal.
 function calcularEstatisticas(valores) {
+
     const validos = valores.filter(Number.isFinite);
 
     if (validos.length === 0) {
+
         return {
             p10: null,
             mediana: null,
@@ -325,13 +362,15 @@ function calcularEstatisticas(valores) {
     };
 }
 
-// Alinha as janelas ao timestamp e preserva as parciais e vazias.
+
+// Agrupa as leituras pelas respectivas janelas temporais.
 function agregarSerie(
     pontos,
     resolucaoMs,
     inicio,
     fim
 ) {
+
     validarIntervalo(inicio, fim);
 
     const resolucoesValidas = Object.values(
@@ -357,6 +396,7 @@ function agregarSerie(
     }
 
     for (const ponto of pontos) {
+
         if (
             ponto.timestamp < inicio ||
             ponto.timestamp >= fim ||
@@ -381,8 +421,10 @@ function agregarSerie(
     );
 }
 
-// Mantém os seis recursos na mesma escala para permitir comparação.
+
+// Mantém os seis recursos alinhados temporalmente.
 function agregarRecursos(dados, periodo) {
+
     const configuracao = obterPeriodo(periodo);
 
     return Object.fromEntries(
@@ -398,6 +440,7 @@ function agregarRecursos(dados, periodo) {
     );
 }
 
+
 module.exports = {
     RECURSOS,
     PASSO_MS,
@@ -412,16 +455,17 @@ module.exports = {
 };
 
 
-
 const {
     validarQualidade
 } = require("./qualidadeService");
+
 
 const {
     analisarRecurso
 } = require("./episodiosService");
 
-// Relaciona os recursos aos códigos do MySQL. Sem código, não há limite mapeado.
+
+// Mapeamento dos recursos para os códigos cadastrados no MySQL.
 const CONFIGURACAO_RECURSOS = {
     cpu: {
         nome: "CPU",
@@ -455,8 +499,10 @@ const CONFIGURACAO_RECURSOS = {
     }
 };
 
-// Converte limites DECIMAL do MySQL sem transformar um limite ausente em zero.
+
+// Converte limites sem transformar valores ausentes em zero.
 function converterLimite(valor) {
+
     if (
         valor === null ||
         valor === undefined ||
@@ -474,11 +520,15 @@ function converterLimite(valor) {
         : null;
 }
 
-// Usa o limite de atenção para os episódios; o crítico permanece na configuração.
+
+// Usa o limite de atenção para identificar episódios.
 function configurarRecursos(componentes) {
+
     return Object.fromEntries(
+
         Object.entries(CONFIGURACAO_RECURSOS).map(
             ([recurso, config]) => {
+
                 const componente = config.codigo
                     ? componentes.find(
                         c =>
@@ -510,8 +560,8 @@ function configurarRecursos(componentes) {
     );
 }
 
-// Orquestra o diagnóstico de um servidor previamente autorizado pelo controller.
 
+// Orquestra a consulta de um servidor autorizado.
 async function obterDiagnostico({
     servidor,
     componentes,
@@ -520,23 +570,31 @@ async function obterDiagnostico({
     inicio,
     fim
 }) {
+
     const inicioProcessamento = performance.now();
 
-    // Registra a latência de cada etapa para localizar gargalos.
+
+    // Mede o desempenho individual das etapas.
     async function medir(etapa, executar) {
+
         const inicioEtapa = performance.now();
 
         try {
             return await executar();
+
         } finally {
+
             console.log(
                 `[Diagnostico] ${etapa}:`,
-                `${Math.round(performance.now() - inicioEtapa)} ms`
+                `${Math.round(
+                    performance.now() - inicioEtapa
+                )} ms`
             );
         }
     }
 
-    // 1. Valida os filtros e exige início e fim alinhados ao passo de 10 s.
+
+    // 1. Validação dos filtros.
     if (!RECURSOS.includes(recurso)) {
         throw new Error("Recurso invalido.");
     }
@@ -562,20 +620,31 @@ async function obterDiagnostico({
         ` | Recurso: ${recurso} | Periodo: ${periodo}`
     );
 
-    // 2. Configura os recursos e cria um cache restrito a esta requisição.
+
+    // 2. Configuração dos recursos e cache da requisição.
     const configuracoes = configurarRecursos(componentes);
 
     const parametros = {
         idEmpresa: servidor.idEmpresa,
         idAeroporto: servidor.fkAeroporto,
         token: servidor.token,
-        cacheSeries: new Map()
+
+        cacheSeries: new Map(),
+
+        metricasGold: {
+            hits: 0,
+            misses: 0,
+            compartilhados: 0
+        }
     };
 
 
-    // 3. Consulta até 60 s extras em cada borda para avaliar a continuidade dos episódios.
+    // 3. Contexto temporal necessário aos episódios.
     const configuracao = configuracoes[recurso];
-    const possuiLimite = Number.isFinite(configuracao.limite);
+
+    const possuiLimite = Number.isFinite(
+        configuracao.limite
+    );
 
     const contextoInicio = possuiLimite
         ? inicio - 60000
@@ -585,7 +654,8 @@ async function obterDiagnostico({
         ? Math.min(fim + 60000, agora)
         : fim;
 
-    // 4. Busca o período e o contexto em paralelo; o cache evita repetir downloads diários.
+
+    // 4. Recuperação paralela dos arquivos Gold.
     const consultas = [
         {
             inicio,
@@ -594,12 +664,14 @@ async function obterDiagnostico({
     ];
 
     if (possuiLimite) {
+
         consultas.push({
             inicio: contextoInicio,
             fim: inicio
         });
 
         if (contextoFim > fim) {
+
             consultas.push({
                 inicio: fim,
                 fim: contextoFim
@@ -607,27 +679,40 @@ async function obterDiagnostico({
         }
     }
 
-    const [dados, contextoAnterior, contextoPosterior] =
-        await medir("Gold e contexto em paralelo", () =>
-            Promise.all(
-                consultas.map(intervalo =>
-                    carregarSeries({
-                        ...parametros,
-                        ...intervalo
-                    })
-                )
-            )
-        );
+    const [
+        dados,
+        contextoAnterior,
+        contextoPosterior
+    ] = await medir(
 
-    // 5. Agrega apenas o período solicitado, sem incluir o contexto dos episódios.
-    const agregacoes = await medir("Agregacoes", () =>
-        agregarRecursos(dados, periodo)
+        "Gold e contexto em paralelo",
+
+        () => Promise.all(
+
+            consultas.map(intervalo =>
+                carregarSeries({
+                    ...parametros,
+                    ...intervalo
+                })
+            )
+        )
+    );
+
+
+    // 5. Agregação dos seis recursos.
+    const agregacoes = await medir(
+
+        "Agregacoes",
+
+        () => agregarRecursos(dados, periodo)
     );
 
     let pontos = dados.recursos[recurso];
 
-    // 6. Verifica a Silver apenas para o recurso selecionado quando há limite operacional.
+
+    // 6. Validação da qualidade pela Silver.
     if (possuiLimite) {
+
         const pontosComContexto = [
             ...(contextoAnterior?.recursos[recurso] || []),
             ...pontos,
@@ -635,8 +720,11 @@ async function obterDiagnostico({
         ];
 
         if (pontosComContexto.length > 0) {
+
             const dadosValidados = await medir(
+
                 "Validacao Silver",
+
                 () => validarQualidade({
                     ...parametros,
                     dados: {
@@ -651,9 +739,13 @@ async function obterDiagnostico({
         }
     }
 
-    // 7. Identifica episódios com o contexto, mas calcula as KPIs no período solicitado.
-    const analise = await medir("Episodios e KPIs", () =>
-        analisarRecurso({
+
+    // 7. Identificação de episódios e cálculo dos KPIs.
+    const analise = await medir(
+
+        "Episodios e KPIs",
+
+        () => analisarRecurso({
             pontos,
             recurso,
             limite: configuracao.limite,
@@ -664,6 +756,7 @@ async function obterDiagnostico({
     );
 
     for (const episodio of analise.episodios) {
+
         episodio.inicioTruncado =
             episodio.inicio === contextoInicio;
 
@@ -671,8 +764,11 @@ async function obterDiagnostico({
             episodio.status === "fim_da_observacao";
     }
 
-    // 8. Retorna dados do período e a identificação pública do servidor, sem o token.
+
+    // 8. Construção da resposta.
+    // Mantém o contrato original da API.
     const resultado = {
+
         servidor: {
             idServidor: servidor.idServidor,
             nomeServidor: servidor.nomeServidor,
@@ -707,7 +803,13 @@ async function obterDiagnostico({
         datasAusentes: dados.datasAusentes
     };
 
-    // 9. Registra volume consultado e tempo total para diagnóstico de desempenho.
+
+    // 9. Métricas do cache Gold.
+    console.info("[Diagnostico] Cache Gold:", {
+        ...parametros.metricasGold,
+        ...cacheGold.resumo()
+    });
+
     console.log(
         "[Diagnostico] Arquivos Gold consultados:",
         parametros.cacheSeries.size
@@ -720,7 +822,9 @@ async function obterDiagnostico({
 
     console.log(
         "[Diagnostico] Tempo total do servico:",
-        `${Math.round(performance.now() - inicioProcessamento)} ms\n`
+        `${Math.round(
+            performance.now() - inicioProcessamento
+        )} ms\n`
     );
 
     return resultado;

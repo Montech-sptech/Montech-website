@@ -13,6 +13,9 @@ const diagnosticoModel = require(
 const controller = require(
     "../../src/controllers/respostaIncidentesController"
 );
+const somarDuracoesSemSobreposicao = require(
+    "../../Public/js/incidentes_intervalos"
+);
 
 function criarChamado({
     chaveJira,
@@ -115,6 +118,12 @@ test("mapeia severidades e limita os chamados aos ultimos 90 dias", async t => {
     assert.deepEqual(
         resultado.incidentes.map(incidente => incidente.severidade),
         ["critico", "critico", "atencao"]
+    );
+    assert.equal(
+        resultado.incidentes.find(incidente =>
+            incidente.dtInicio === agora - 3 * 60 * 60 * 1000
+        ).severidade,
+        "critico"
     );
     assert.equal(resultado.incidentes.length, 3);
     assert.deepEqual(
@@ -289,7 +298,20 @@ test("controller consulta somente servidores autorizados e nao retorna tokens", 
         incidentesService,
         "listarIncidentes",
         async () => ({
-            incidentes: [],
+            incidentes: [{
+                idServidor: 7,
+                nomeServidor: "Servidor autorizado",
+                dtInicio: Date.now(),
+                dtFim: null,
+                severidade: "atencao",
+                tipoChamado: "ATENCAO",
+                statusChamado: "ABERTO",
+                reincidente: false,
+                componente: "CPU",
+                limiteAtencao: 80,
+                limiteCritico: 95,
+                unidadeMedida: "porcentagem"
+            }],
             totalServidores: 1,
             atualizadoEm: Date.now()
         })
@@ -326,6 +348,16 @@ test("controller consulta somente servidores autorizados e nao retorna tokens", 
         ),
         [7]
     );
+    assert.equal(
+        listarIncidentes.mock.calls[0].arguments[0].incluirContexto,
+        true
+    );
+    assert.deepEqual(resposta.body.servidores, [{
+        idServidor: 7,
+        nomeServidor: "Servidor autorizado"
+    }]);
+    assert.equal(resposta.body.incidentes[0].idServidor, 7);
+    assert.equal(resposta.body.incidentes[0].nomeServidor, "Servidor autorizado");
     assert.equal(
         JSON.stringify(resposta.body).includes("TOKEN_PRIVADO"),
         false

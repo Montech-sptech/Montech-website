@@ -8,7 +8,13 @@ const model = require(
     "../../src/models/diagnosticoTecnicoModel"
 );
 
-const { verificarSessao } = require(
+const {
+    verificarSessao,
+    verificarPermissaoDashboard,
+    PERMISSAO_GERENCIAL,
+    verificarEscopoDashboard,
+    verificarEscopoAeroporto
+} = require(
     "../../src/middleware/autenticacaoDiagnostico"
 );
 
@@ -30,6 +36,26 @@ const cenarios = [
     {
         nome: "Permite usuario autorizado",
         esperado: 200
+    },
+    {
+        nome: "Permite permissao gerencial nas dashboards gerenciais",
+        permissaoRequerida: PERMISSAO_GERENCIAL,
+        alteracoes: {
+            permissoes: [PERMISSAO_GERENCIAL]
+        },
+        esperado: 200
+    },
+    {
+        nome: "Bloqueia permissao tecnica nas dashboards gerenciais",
+        permissaoRequerida: PERMISSAO_GERENCIAL,
+        esperado: 403
+    },
+    {
+        nome: "Bloqueia permissao gerencial nas dashboards tecnicas",
+        alteracoes: {
+            permissoes: [PERMISSAO_GERENCIAL]
+        },
+        esperado: 403
     },
     {
         nome: "Bloqueia usuario sem permissao",
@@ -138,7 +164,11 @@ for (const cenario of cenarios) {
             }
         };
 
-        await verificarSessao(req, res, () => {
+        const verificar = cenario.permissaoRequerida
+            ? verificarPermissaoDashboard(cenario.permissaoRequerida)
+            : verificarSessao;
+
+        await verificar(req, res, () => {
             chamadasNext++;
             status = 200;
         });
@@ -176,3 +206,59 @@ for (const cenario of cenarios) {
         }
     });
 }
+
+test("Restringe a dashboard financeira a empresa e aeroporto autorizados", () => {
+    const req = {
+        params: {
+            idEmpresa: "1",
+            idAeroporto: "2"
+        },
+        idEmpresa: 1,
+        idAeroporto: 1
+    };
+    let status = null;
+    let chamadasNext = 0;
+    const res = {
+        status(codigo) {
+            status = codigo;
+            return this;
+        },
+        json() {
+            return this;
+        }
+    };
+
+    verificarEscopoDashboard(req, res, () => {
+        chamadasNext++;
+    });
+
+    assert.equal(status, 403);
+    assert.equal(chamadasNext, 0);
+});
+
+test("Restringe o monitoramento ao aeroporto autorizado", () => {
+    const req = {
+        params: {
+            idAeroporto: "2"
+        },
+        idAeroporto: 1
+    };
+    let status = null;
+    let chamadasNext = 0;
+    const res = {
+        status(codigo) {
+            status = codigo;
+            return this;
+        },
+        json() {
+            return this;
+        }
+    };
+
+    verificarEscopoAeroporto(req, res, () => {
+        chamadasNext++;
+    });
+
+    assert.equal(status, 403);
+    assert.equal(chamadasNext, 0);
+});

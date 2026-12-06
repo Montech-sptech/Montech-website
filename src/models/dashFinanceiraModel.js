@@ -11,62 +11,77 @@ function obterPrefixoGold() {
 }
 
 function obterBucketFinanceiro() {
-  return process.env.AWS_S3_BUCKET || process.env.MONTECH_BUCKET || process.env.S3_GOLD_BUCKET;
+  return process.env.AWS_S3_BUCKET;
 }
 
-function normalizarPeriodoRelatorio(periodo) {
-  if (typeof periodo !== "string") {
-    return null;
+async function buscarOrcamentoPretendido(idEmpresa, idAeroporto) {
+  var instrucaoSql = `
+    SELECT gastoVariavelPretendido
+    FROM aeroporto
+    WHERE idAeroporto = ${Number(idAeroporto)}
+      AND fkEmpresa = ${Number(idEmpresa)}
+    LIMIT 1;
+  `;
+
+  var resultado = await database.executar(instrucaoSql);
+
+  if (!Array.isArray(resultado) || !resultado.length) {
+    var erroOrcamentoNaoEncontrado = new Error(
+      "Orcamento pretendido nao encontrado para o aeroporto informado.",
+    );
+    erroOrcamentoNaoEncontrado.code = "ORCAMENTO_NAO_ENCONTRADO";
+    throw erroOrcamentoNaoEncontrado;
   }
 
-  var periodoLimpo = periodo.trim();
-
-  if (/^\d{6}$/.test(periodoLimpo)) {
-    return periodoLimpo;
+  var valorOrcamento = Number(resultado[0].gastoVariavelPretendido);
+  if (!Number.isFinite(valorOrcamento)) {
+    var erroOrcamentoInvalido = new Error(
+      "Orcamento pretendido invalido no banco para o aeroporto informado.",
+    );
+    erroOrcamentoInvalido.code = "ORCAMENTO_INVALIDO";
+    throw erroOrcamentoInvalido;
   }
 
-  if (/^\d{4}-\d{2}$/.test(periodoLimpo)) {
-    return periodoLimpo.replace("-", "");
-  }
-
-  return null;
+  return Number(valorOrcamento.toFixed(2));
 }
 
 async function buscarDashboardFinanceira(idEmpresa, idAeroporto) {
   var prefixo = obterPrefixoGold() + "/financeiro/" + idEmpresa + "/" + idAeroporto + "/";
-  var chaves = await s3Service.listarChavesPorPrefixo(prefixo, {
-    sufixo: ".json",
-    apenasRaiz: false,
-  });
+  var [orcamentoPretendido, chaves] = await Promise.all([
+    buscarOrcamentoPretendido(idEmpresa, idAeroporto),
+    s3Service.listarChavesPorPrefixo(prefixo, {
+      sufixo: ".json",
+      apenasRaiz: false,
+    }),
+  ]);
 
   chaves.sort();
 
-  return Promise.all(
+  var registros = await Promise.all(
     chaves.map(function (chave) {
       return s3Service.lerJsonS3(chave);
     }),
   );
+
+  return registros.map(function (registro) {
+    return {
+      ...registro,
+      orcamento_mensal_brl: orcamentoPretendido,
+    };
+  });
 }
 
 async function buscarRelatorioFinanceiro(idEmpresa, idAeroporto, periodo) {
-  var periodoArquivo = normalizarPeriodoRelatorio(periodo);
-  if (!periodoArquivo) {
-    var erroPeriodo = new Error("Periodo invalido. Utilize YYYY-MM ou YYYYMM.");
-    erroPeriodo.code = "INVALID_PERIOD";
-    throw erroPeriodo;
-  }
-
   var bucket = obterBucketFinanceiro();
   if (!bucket) {
     throw new Error("Bucket S3 nao configurado para relatorios financeiros.");
   }
 
-  var chavePrincipal =
-    obterPrefixoGold() + "/relatorios" + idEmpresa + "/" + idAeroporto + "/" + periodoArquivo + ".pdf";
-  var chaveAlternativa =
-    obterPrefixoGold() + "/relatorios/" + idEmpresa + "/" + idAeroporto + "/" + periodoArquivo + ".pdf";
+  var chavePrincipal = obterPrefixoGold() + "/relatorios/" + idEmpresa + "/" + idAeroporto + "/" + periodo + ".pdf";
   var resposta;
 
+  console.log("Buscando relatorio financeiro no S3: " + chavePrincipal);
+  console.log("Bucket: " + bucket);
   try {
     resposta = await clienteS3.send(
       new awsS3.GetObjectCommand({
@@ -85,13 +100,6 @@ async function buscarRelatorioFinanceiro(idEmpresa, idAeroporto, periodo) {
     if (!naoEncontrado) {
       throw erro;
     }
-
-    resposta = await clienteS3.send(
-      new awsS3.GetObjectCommand({
-        Bucket: bucket,
-        Key: chaveAlternativa,
-      }),
-    );
   }
   var bytes = await resposta.Body.transformToByteArray();
 
@@ -99,7 +107,7 @@ async function buscarRelatorioFinanceiro(idEmpresa, idAeroporto, periodo) {
     conteudo: Buffer.from(bytes),
     tipoConteudo: resposta.ContentType || "application/pdf",
     tamanho: resposta.ContentLength,
-    nomeArquivo: periodoArquivo + ".pdf",
+    nomeArquivo: periodo + ".pdf",
   };
 }
 

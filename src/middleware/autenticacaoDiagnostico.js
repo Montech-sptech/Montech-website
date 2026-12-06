@@ -10,8 +10,19 @@ const diagnosticoModel = require(
 
 const PERMISSAO_DIAGNOSTICO =
     "VISUALIZAR_DASHBOARD";
+const PERMISSAO_GERENCIAL =
+    "VISUALIZAR_DASHBOARD_GESTOR";
+const PERMISSOES_DASHBOARD = new Set([
+    PERMISSAO_DIAGNOSTICO,
+    PERMISSAO_GERENCIAL
+]);
 
-async function verificarSessao(req, res, next) {
+async function verificarAcessoDashboard(
+    req,
+    res,
+    next,
+    permissaoRequerida
+) {
     res.set("Cache-Control", "no-store");
 
     const usuarioId = req.session?.usuarioId;
@@ -48,7 +59,7 @@ async function verificarSessao(req, res, next) {
         if (
             !Array.isArray(contexto.permissoes) ||
             !contexto.permissoes.includes(
-                PERMISSAO_DIAGNOSTICO
+                permissaoRequerida
             )
         ) {
             return res.status(403).json({
@@ -84,7 +95,7 @@ async function verificarSessao(req, res, next) {
 
     } catch (erro) {
         console.error(
-            "Erro na autorizacao do Diagnostico:",
+            "Erro na autorizacao da dashboard:",
             erro.code || erro.name
         );
 
@@ -94,6 +105,68 @@ async function verificarSessao(req, res, next) {
     }
 }
 
+function verificarSessao(req, res, next) {
+    return verificarAcessoDashboard(
+        req,
+        res,
+        next,
+        PERMISSAO_DIAGNOSTICO
+    );
+}
+
+function verificarPermissaoDashboard(permissaoRequerida) {
+    if (!PERMISSOES_DASHBOARD.has(permissaoRequerida)) {
+        throw new Error("Permissao de dashboard invalida.");
+    }
+
+    return function (req, res, next) {
+        return verificarAcessoDashboard(
+            req,
+            res,
+            next,
+            permissaoRequerida
+        );
+    };
+}
+
+function verificarEscopoDashboard(req, res, next) {
+    const idEmpresa = Number(req.params.idEmpresa);
+    const idAeroporto = Number(req.params.idAeroporto);
+
+    if (
+        !Number.isSafeInteger(idEmpresa) ||
+        !Number.isSafeInteger(idAeroporto) ||
+        idEmpresa !== req.idEmpresa ||
+        idAeroporto !== req.idAeroporto
+    ) {
+        return res.status(403).json({
+            erro: "Usuario sem acesso autorizado ao aeroporto."
+        });
+    }
+
+    return next();
+}
+
+function verificarEscopoAeroporto(req, res, next) {
+    const idAeroporto = Number(req.params.idAeroporto);
+
+    if (
+        !Number.isSafeInteger(idAeroporto) ||
+        idAeroporto !== req.idAeroporto
+    ) {
+        return res.status(403).json({
+            erro: "Usuario sem acesso autorizado ao aeroporto."
+        });
+    }
+
+    return next();
+}
+
 module.exports = {
-    verificarSessao
+    verificarSessao,
+    verificarPermissaoDashboard,
+    verificarEscopoDashboard,
+    verificarEscopoAeroporto,
+    PERMISSAO_DIAGNOSTICO,
+    PERMISSAO_GERENCIAL
 };

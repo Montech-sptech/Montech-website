@@ -38,6 +38,7 @@ var dashboardCarregada = false;
 var requisicaoEmAndamento = false;
 var erroAtualizacao = null;
 var quantidadeServidores = 0;
+var idServidorSelecionado = null;
 var nomeAeroportoAtual = "Aeroporto";
 
 // ===== Utilitários =====
@@ -51,6 +52,8 @@ function selecionarIncidentes(
       incidente.inicio >= dataInicio && incidente.inicio <= dataFim;
     return (
       dentroDaJanela &&
+      (idServidorSelecionado === null ||
+        incidente.idServidor === idServidorSelecionado) &&
       (severidadeSelecionada === "todas" ||
         incidente.severidade === severidadeSelecionada)
     );
@@ -106,9 +109,7 @@ function duracoesDe(lista) {
     });
 }
 function somarDuracoes(lista) {
-  return lista.reduce(function (soma, incidente) {
-    return soma + incidente.duracaoMinutos;
-  }, 0);
+  return somarDuracoesSemSobreposicao(lista);
 }
 function ordenar(lista) {
   return lista.slice().sort(function (a, b) {
@@ -170,7 +171,13 @@ function formatarIntervaloDatas(inicio, fim) {
 }
 // Variação sempre em % relativo (ou duração, no tempo mediano). Em todos os indicadores, aumentar é pior.
 // classeForcada é opcional; sem ela, a cor acompanha a mudança frente ao período anterior.
-function montarVariacao(atual, anterior, tipo, classeForcada) {
+function montarVariacao(
+  atual,
+  anterior,
+  tipo,
+  classeForcada,
+  textoSemBase,
+) {
   if (
     atual === null ||
     anterior === null ||
@@ -178,7 +185,10 @@ function montarVariacao(atual, anterior, tipo, classeForcada) {
   ) {
     return {
       classe: "neutro",
-      html: '<span class="variacao neutro">sem base de comparação</span>',
+      html:
+        '<span class="variacao neutro">' +
+        (textoSemBase || "sem base de comparação") +
+        "</span>",
     };
   }
   var diferenca = atual - anterior;
@@ -200,6 +210,27 @@ function lerFiltros() {
     dias: parseInt(document.getElementById("filtroPeriodo").value, 10),
     severidade: document.getElementById("filtroSeveridade").value,
   };
+}
+function atualizarFiltroServidores(servidoresDisponiveis) {
+  var seletor = document.getElementById("filtroServidor");
+  var idAnterior = seletor.value;
+  seletor.options.length = 1;
+
+  servidoresDisponiveis.forEach(function (servidor) {
+    var opcao = document.createElement("option");
+    opcao.value = String(servidor.idServidor);
+    opcao.textContent = servidor.nomeServidor;
+    seletor.appendChild(opcao);
+  });
+
+  var servidorAnteriorDisponivel = servidoresDisponiveis.some(
+    function (servidor) {
+      return String(servidor.idServidor) === idAnterior;
+    },
+  );
+  seletor.value = servidorAnteriorDisponivel ? idAnterior : "todos";
+  idServidorSelecionado =
+    seletor.value === "todos" ? null : Number(seletor.value);
 }
 
 // ===== Gráficos =====
@@ -695,6 +726,27 @@ function desenharGraficoDeTurnos(dias, severidade) {
     janelaAnterior.fim,
     severidade,
   );
+  var canvas = document.getElementById("graficoTurnos");
+  var cartao = canvas.closest(".cartaoGrafico");
+  var mensagem = cartao.querySelector(".mensagemGraficoIndisponivel");
+  var temDuracoesEncerradas =
+    duracoesDe(atuais).length > 0 || duracoesDe(anteriores).length > 0;
+
+  if (!temDuracoesEncerradas) {
+    mensagem.textContent =
+      "Não há incidentes encerrados nos períodos atual e anterior para calcular o tempo médio por turno.";
+    mensagem.hidden = false;
+    cartao.classList.add("indisponivel");
+    if (graficos.graficoTurnos) {
+      graficos.graficoTurnos.destroy();
+      delete graficos.graficoTurnos;
+    }
+    return;
+  }
+
+  mensagem.hidden = true;
+  cartao.classList.remove("indisponivel");
+
   function calcularDoTurno(lista, turno) {
     var doTurno = duracoesDe(
       lista.filter(function (i) {
@@ -726,6 +778,8 @@ function desenharGraficoDeTurnos(dias, severidade) {
           valoresAtuais[posicao],
           valoresAnteriores[posicao],
           "percentual",
+          null,
+          "sem comparação",
         ).html +
         "</div>"
       );
@@ -1271,8 +1325,8 @@ function renderizarKpis(dias, severidade) {
       : "Horas em estado crítico";
   var detalheHoras =
     severidade === "atencao"
-      ? "Soma da duração dos incidentes de atenção"
-      : "Soma da duração dos incidentes críticos";
+      ? "Duração em atenção sem sobreposição"
+      : "Duração crítica sem sobreposição";
   var cartoes = [
     {
       rotulo: "Incidentes no período",
@@ -1322,8 +1376,7 @@ function renderizarKpis(dias, severidade) {
         "percentual",
       ),
       detalhe:
-        detalheHoras +
-        " · inclui o tempo decorrido dos incidentes em aberto",
+        detalheHoras + "; inclui tempo em aberto",
     },
     {
       rotulo: "Incidentes reincidentes",
@@ -1347,10 +1400,14 @@ function renderizarKpis(dias, severidade) {
   document.getElementById("gradeKpis").innerHTML = cartoes
     .map(function (cartao, posicao) {
       var classe = classeDoEstado(cartao.faixa.estado);
+      var classeCartao =
+        cartao.faixa.estado === "semBase"
+          ? cartao.variacao.classe
+          : classe;
       var idDica = "dicaFaixaKpi" + posicao;
       return (
         '<div class="cartaoKpi ' +
-        classe +
+        classeCartao +
         '"><div class="kpiTopo"><div class="kpiRotulo">' +
         cartao.rotulo +
         '</div><span class="seloKpi ' +
@@ -1462,6 +1519,7 @@ function normalizarRespostaAPI(resposta) {
   if (
     !resposta ||
     !Array.isArray(resposta.incidentes) ||
+    !Array.isArray(resposta.servidores) ||
     !Number.isSafeInteger(resposta.atualizadoEm) ||
     !Number.isSafeInteger(resposta.totalServidores) ||
     resposta.totalServidores < 0 ||
@@ -1473,9 +1531,35 @@ function normalizarRespostaAPI(resposta) {
     throw criarErroDashboard("dados");
   }
 
+  var idsServidores = new Set();
+  var servidoresNormalizados = resposta.servidores.map(function (servidor) {
+    if (
+      !servidor ||
+      !Number.isSafeInteger(servidor.idServidor) ||
+      servidor.idServidor <= 0 ||
+      typeof servidor.nomeServidor !== "string" ||
+      !servidor.nomeServidor.trim() ||
+      idsServidores.has(servidor.idServidor)
+    ) {
+      throw criarErroDashboard("dados");
+    }
+
+    idsServidores.add(servidor.idServidor);
+    return {
+      idServidor: servidor.idServidor,
+      nomeServidor: servidor.nomeServidor,
+    };
+  });
+  if (servidoresNormalizados.length !== resposta.totalServidores) {
+    throw criarErroDashboard("dados");
+  }
+
   var dadosNormalizados = resposta.incidentes.map(function (incidente) {
     if (
       !incidente ||
+      !Number.isSafeInteger(incidente.idServidor) ||
+      incidente.idServidor <= 0 ||
+      !idsServidores.has(incidente.idServidor) ||
       !Number.isSafeInteger(incidente.dtInicio) ||
       (incidente.dtFim !== null &&
         (!Number.isSafeInteger(incidente.dtFim) ||
@@ -1506,6 +1590,7 @@ function normalizarRespostaAPI(resposta) {
     }
 
     return {
+      idServidor: incidente.idServidor,
       inicio: new Date(incidente.dtInicio),
       duracaoMinutos: (instanteFinal - incidente.dtInicio) / 60000,
       severidade: incidente.severidade,
@@ -1516,6 +1601,7 @@ function normalizarRespostaAPI(resposta) {
 
   return {
     incidentes: dadosNormalizados,
+    servidores: servidoresNormalizados,
     atualizadoEm: resposta.atualizadoEm,
     totalServidores: resposta.totalServidores,
     nomeAeroporto:
@@ -1573,6 +1659,7 @@ async function atualizarDadosDashboard() {
 
     var dados = normalizarRespostaAPI(dadosAPI);
     incidentes = dados.incidentes;
+    atualizarFiltroServidores(dados.servidores);
     DATA_FIM = new Date(dados.atualizadoEm);
     ULTIMA_BUSCA_DADOS = dados.atualizadoEm;
     quantidadeServidores = dados.totalServidores;
@@ -1628,6 +1715,13 @@ document
 document
   .getElementById("filtroSeveridade")
   .addEventListener("change", renderizarTudo);
+document
+  .getElementById("filtroServidor")
+  .addEventListener("change", function () {
+    idServidorSelecionado =
+      this.value === "todos" ? null : Number(this.value);
+    renderizarTudo();
+  });
 document
   .getElementById("tentarNovamenteDashboard")
   .addEventListener("click", atualizarDadosDashboard);

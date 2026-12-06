@@ -43,7 +43,7 @@ const OPCOES_DASHBOARD = [
     pagina: "dashFinanceira.html",
     rotulo: "Gestão de custos",
     rotuloCompacto: "Custos",
-    permissao: "VISUALIZAR_DASHBOARD",
+    permissao: "VISUALIZAR_DASHBOARD_GESTOR",
   },
 ];
 

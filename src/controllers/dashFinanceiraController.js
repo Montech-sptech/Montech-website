@@ -22,6 +22,16 @@ function buscarDados(req, res) {
     .catch(function (erro) {
       console.log("Erro ao buscar dados da dashboard financeira:", erro);
 
+      if (erro && erro.code === "ORCAMENTO_NAO_ENCONTRADO") {
+        res.status(404).json(erro.message);
+        return;
+      }
+
+      if (erro && erro.code === "ORCAMENTO_INVALIDO") {
+        res.status(500).json(erro.message);
+        return;
+      }
+
       if (erro && erro.code === "CredentialsError") {
         res.status(500).json(
           "Credenciais AWS nao configuradas para consultar os dados financeiros.",

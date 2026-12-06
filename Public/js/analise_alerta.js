@@ -232,18 +232,6 @@ function formatarValorLimite(valor, unidadeMedida) {
   return `${numero} ${escaparHtml(unidadeOriginal)}`;
 }
 
-function inicioDoDia(data) {
-  const copia = new Date(data);
-  copia.setHours(0, 0, 0, 0);
-  return copia;
-}
-
-function fimDoDia(data) {
-  const copia = new Date(data);
-  copia.setHours(23, 59, 59, 999);
-  return copia;
-}
-
 // Chave de dia no fuso local (evita deslocar o dia por causa do UTC).
 function chaveDia(data) {
   const mes = String(data.getMonth() + 1).padStart(2, "0");
@@ -251,21 +239,24 @@ function chaveDia(data) {
   return `${data.getFullYear()}-${mes}-${dia}`;
 }
 
-// Janela de datas de um período.
-// deslocamento 0 = período selecionado.
-// deslocamento 1 = período imediatamente anterior, com a MESMA duração.
-// Fonte única usada pelos filtros, pelos KPIs e pelas descrições.
-function calcularJanela(dias, deslocamento = 0, referencia = new Date()) {
-  const fim = fimDoDia(referencia);
-  fim.setDate(fim.getDate() - (deslocamento * dias));
+// Deslocamento 0 representa o período atual; 1, o período anterior da mesma duração.
+function calcularJanela(dias, deslocamento = 0, referencia = Date.now()) {
+  const duracaoMs = dias * 24 * 60 * 60 * 1000;
+  const referenciaMs = typeof referencia === "number"
+    ? referencia
+    : referencia.getTime();
+  const fimMs =
+    referenciaMs -
+    (deslocamento * duracaoMs) -
+    (deslocamento > 0 ? deslocamento : 0);
 
-  const inicio = new Date(fim);
-  inicio.setDate(inicio.getDate() - dias + 1);
-
-  return { inicio: inicioDoDia(inicio), fim: fim };
+  return {
+    inicio: new Date(fimMs - duracaoMs),
+    fim: new Date(fimMs)
+  };
 }
 
-function obterAlertasDoPeriodo(dias, deslocamento = 0, referencia = new Date()) {
+function obterAlertasDoPeriodo(dias, deslocamento = 0, referencia = Date.now()) {
   const { inicio, fim } = calcularJanela(dias, deslocamento, referencia);
 
   return alertas.filter((alerta) => {
@@ -846,8 +837,8 @@ function atualizarGraficoComponentes(lista) {
 // Servidor individual: uma linha por tipo de alerta/componente.
 // ------------------------------------------------------------
 
-function criarIntervalos(dias, referencia = new Date()) {
-  const { inicio } = calcularJanela(dias, 0, referencia);
+function criarIntervalos(dias, referencia = Date.now()) {
+  const { inicio, fim } = calcularJanela(dias, 0, referencia);
 
   let quantidadeIntervalos;
 
@@ -856,16 +847,19 @@ function criarIntervalos(dias, referencia = new Date()) {
   else if (dias <= 90) quantidadeIntervalos = 3;
   else quantidadeIntervalos = 6;
 
-  const tamanhoIntervalo = dias / quantidadeIntervalos;
   const intervalos = [];
+  const inicioMs = inicio.getTime();
+  const totalInstantes = fim.getTime() - inicioMs + 1;
 
   for (let i = 0; i < quantidadeIntervalos; i++) {
-    const dataInicio = new Date(inicio);
-    dataInicio.setDate(inicio.getDate() + Math.floor(i * tamanhoIntervalo));
-
-    const dataFim = new Date(inicio);
-    dataFim.setDate(inicio.getDate() + Math.floor((i + 1) * tamanhoIntervalo) - 1);
-    dataFim.setHours(23, 59, 59, 999);
+    const dataInicioMs =
+      inicioMs + Math.floor((i * totalInstantes) / quantidadeIntervalos);
+    const dataFimMs =
+      inicioMs +
+      Math.floor(((i + 1) * totalInstantes) / quantidadeIntervalos) -
+      1;
+    const dataInicio = new Date(dataInicioMs);
+    const dataFim = new Date(dataFimMs);
 
     intervalos.push({
       inicio: dataInicio,
@@ -1152,7 +1146,7 @@ function atualizarLegendaLimites(alertasDoPeriodo) {
 // ------------------------------------------------------------
 
 function atualizarDashboard() {
-  const referencia = new Date();
+  const referencia = new Date(Date.now());
   const alertasAtuais = obterAlertasDoPeriodo(periodoSelecionado, 0, referencia);
   const alertasAnteriores = obterAlertasDoPeriodo(periodoSelecionado, 1, referencia);
 
@@ -1459,7 +1453,7 @@ function configurarFiltros() {
       botoesModoHistorico.forEach((item) => item.classList.remove("active"));
       botao.classList.add("active");
 
-      const referencia = new Date();
+      const referencia = new Date(Date.now());
       const alertasAtuais = obterAlertasDoPeriodo(
         periodoSelecionado,
         0,

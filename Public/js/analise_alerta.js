@@ -226,7 +226,7 @@ function formatarValorLimite(valor, unidadeMedida) {
 
   if (unidade === "porcentagem") return `${numero}&nbsp;%`;
   if (unidade === "celsius") return `${numero}°C`;
-  if (unidade === "processos") return `${numero} processos`;
+  if (unidade === "processos") return `${numero} proc.`;
   if (!unidade) return numero;
 
   return `${numero} ${escaparHtml(unidadeOriginal)}`;

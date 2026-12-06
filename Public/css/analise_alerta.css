@@ -934,13 +934,10 @@ font-weight: 700;
 
 .limits-table-wrap {
 width: 100%;
-overflow-x: auto;
-overscroll-behavior-x: contain;
 }
 
 .limits-table {
 width: 100%;
-min-width: 480px;
 border-collapse: collapse;
 font-size: 13px;
 }
@@ -1032,6 +1029,15 @@ grid-template-columns: minmax(0, 1fr);
 width: 100%;
 flex-wrap: wrap;
 padding-bottom: 6px;
+}
+
+.limits-table-wrap {
+overflow-x: auto;
+overscroll-behavior-x: contain;
+}
+
+.limits-table {
+min-width: 420px;
 }
 }
 

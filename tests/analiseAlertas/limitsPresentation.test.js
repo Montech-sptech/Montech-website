@@ -81,17 +81,25 @@ test("renderiza limites na ordem da tabela e mantém distintas as unidades", () 
   assert.match(html, /<th scope="col">Progressivo<\/th>/);
   assert.match(html, /<th scope="col">Crítico<\/th>/);
   assert.match(html, /75&nbsp;% → 90&nbsp;%/);
-  assert.match(html, /350 processos → 500 processos/);
+  assert.match(html, /350 proc\. → 500 proc\./);
   assert.match(html, /70°C → 85°C/);
   assert.match(html, /100 bytes → 200 bytes/);
   assert.equal((html.match(/limits-server-title/g) || []).length, 2);
   assert.deepEqual(alertas, original);
 });
 
-test("limites usam rolagem horizontal e mantêm os valores em uma linha", () => {
+test("limites usam rolagem horizontal apenas em telas menores", () => {
+  const wrapPadrao = css.match(/\.limits-table-wrap\s*\{([^}]*)\}/);
+  assert.ok(wrapPadrao, "regra .limits-table-wrap não encontrada");
+  assert.doesNotMatch(wrapPadrao[1], /overflow-x\s*:\s*auto/);
+
+  const tabelaPadrao = css.match(/\.limits-table\s*\{([^}]*)\}/);
+  assert.ok(tabelaPadrao, "regra .limits-table não encontrada");
+  assert.doesNotMatch(tabelaPadrao[1], /min-width/);
+
   assert.match(
     css,
-    /\.limits-table-wrap\s*\{[^}]*overflow-x:\s*auto/s,
+    /@container dash \(max-width: 560px\)\s*\{[\s\S]*?\.limits-table-wrap\s*\{[^}]*overflow-x:\s*auto/s,
   );
   assert.match(
     css,

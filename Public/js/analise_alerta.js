@@ -761,7 +761,7 @@ function atualizarGraficoComponentes(lista) {
         {
           label: rotuloTipo("Acompanhamento"),
           data: acompanhamento,
-          backgroundColor: lerCorCss("--warning", "#ffcd71"),
+          backgroundColor: lerCorCss("--warning", "#ffc857"),
           borderRadius: 4,
           borderSkipped: false,
           maxBarThickness: 40
@@ -769,7 +769,7 @@ function atualizarGraficoComponentes(lista) {
         {
           label: rotuloTipo("Progressivo"),
           data: progressivo,
-          backgroundColor: lerCorCss("--progressive", "#ff934f"),
+          backgroundColor: lerCorCss("--progressive", "#f05a47"),
           borderRadius: 4,
           borderSkipped: false,
           maxBarThickness: 40
@@ -777,7 +777,7 @@ function atualizarGraficoComponentes(lista) {
         {
           label: rotuloTipo("Crítico"),
           data: criticos,
-          backgroundColor: lerCorCss("--critical", "#ff6b7a"),
+          backgroundColor: lerCorCss("--critical", "#e53950"),
           borderRadius: 4,
           borderSkipped: false,
           maxBarThickness: 40
@@ -934,9 +934,9 @@ function atualizarGraficoHistorico(lista, referencia = new Date()) {
 
   if (modoHistorico === "categoria") {
     const coresPorTipo = {
-      "Acompanhamento": lerCorCss("--warning", "#ffcd71"),
-      "Progressivo": lerCorCss("--progressive", "#ff934f"),
-      "Crítico": lerCorCss("--critical", "#ff6b7a")
+      "Acompanhamento": lerCorCss("--warning", "#ffc857"),
+      "Progressivo": lerCorCss("--progressive", "#f05a47"),
+      "Crítico": lerCorCss("--critical", "#e53950")
     };
 
     TIPOS_ALERTA.forEach((tipo) => {

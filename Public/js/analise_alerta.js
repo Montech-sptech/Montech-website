@@ -3,7 +3,7 @@
 // ============================================================
 
 let SERVIDORES = [];
-const COMPONENTES = ["CPU", "RAM", "Armazenamento"];
+const COMPONENTES = ["CPU", "RAM", "Disco"];
 
 // Valores INTERNOS (iguais aos usados pelo backend/banco). Não renomear.
 const TIPOS_ALERTA = ["Acompanhamento", "Progressivo", "Crítico"];
@@ -165,6 +165,73 @@ function obterLimitesDosAlertas(lista) {
   return Array.from(limites.values());
 }
 
+const ORDEM_METRICAS_LIMITES = [
+  ["RAM", "porcentagem"],
+  ["RAM", "processos"],
+  ["CPU", "porcentagem"],
+  ["CPU", "celsius"],
+  ["Disco", "porcentagem"]
+];
+
+const ORDEM_CATEGORIAS_LIMITES = ["RAM", "CPU", "Disco"];
+
+function normalizarUnidadeLimite(unidade) {
+  if (typeof unidade !== "string") return "";
+
+  const normalizada = unidade.trim().toLocaleLowerCase("pt-BR");
+  if (normalizada === "%") return "porcentagem";
+  if (normalizada === "°c") return "celsius";
+  return normalizada;
+}
+
+function ordenarLimites(limites) {
+  return [...limites].sort((a, b) => {
+    const unidadeA = normalizarUnidadeLimite(a.unidadeMedida);
+    const unidadeB = normalizarUnidadeLimite(b.unidadeMedida);
+    const ordemA = ORDEM_METRICAS_LIMITES.findIndex(
+      ([componente, unidade]) =>
+        componente === a.componente && unidade === unidadeA
+    );
+    const ordemB = ORDEM_METRICAS_LIMITES.findIndex(
+      ([componente, unidade]) =>
+        componente === b.componente && unidade === unidadeB
+    );
+
+    if (ordemA !== ordemB) {
+      if (ordemA === -1) return 1;
+      if (ordemB === -1) return -1;
+      return ordemA - ordemB;
+    }
+
+    const categoriaA = ORDEM_CATEGORIAS_LIMITES.indexOf(a.componente);
+    const categoriaB = ORDEM_CATEGORIAS_LIMITES.indexOf(b.componente);
+    if (categoriaA !== categoriaB) return categoriaA - categoriaB;
+
+    const unidadeCompare = unidadeA.localeCompare(unidadeB);
+    if (unidadeCompare !== 0) return unidadeCompare;
+
+    return (
+      a.limiteAtencao - b.limiteAtencao ||
+      a.limiteCritico - b.limiteCritico
+    );
+  });
+}
+
+function formatarValorLimite(valor, unidadeMedida) {
+  const numero = formatarNumero(valor);
+  const unidade = normalizarUnidadeLimite(unidadeMedida);
+  const unidadeOriginal = typeof unidadeMedida === "string"
+    ? unidadeMedida.trim()
+    : "";
+
+  if (unidade === "porcentagem") return `${numero}&nbsp;%`;
+  if (unidade === "celsius") return `${numero}°C`;
+  if (unidade === "processos") return `${numero} processos`;
+  if (!unidade) return numero;
+
+  return `${numero} ${escaparHtml(unidadeOriginal)}`;
+}
+
 function inicioDoDia(data) {
   const copia = new Date(data);
   copia.setHours(0, 0, 0, 0);
@@ -241,7 +308,6 @@ function obterDiasComAlertas(lista) {
 }
 
 function obterNomeCurtoComponente(componente) {
-  if (componente === "Armazenamento") return "Disco";
   return componente;
 }
 
@@ -699,7 +765,7 @@ function atualizarGraficoComponentes(lista) {
   graficoComponentes = new Chart(contexto, {
     type: "bar",
     data: {
-      labels: ["CPU", "RAM", "Armazenamento"],
+      labels: COMPONENTES,
       datasets: [
         {
           label: rotuloTipo("Acompanhamento"),
@@ -1032,32 +1098,50 @@ function atualizarLegendaLimites(alertasDoPeriodo) {
   grade.innerHTML = servidores.map((servidor) => {
     const cor = CORES_SERVIDORES[servidor] || "";
 
-    const linhas = limites
-      .filter((limite) => limite.servidor === servidor)
-      .map((limite) => {
-        const unidade = limite.unidadeMedida
-          ? ` ${escaparHtml(limite.unidadeMedida)}`
-          : "";
-        const atencao = `${formatarNumero(limite.limiteAtencao)}${unidade}`;
-        const critico = `${formatarNumero(limite.limiteCritico)}${unidade}`;
+    const linhas = ordenarLimites(
+      limites.filter((limite) => limite.servidor === servidor)
+    ).map((limite) => {
+      const atencao = formatarValorLimite(
+        limite.limiteAtencao,
+        limite.unidadeMedida
+      );
+      const critico = formatarValorLimite(
+        limite.limiteCritico,
+        limite.unidadeMedida
+      );
 
-        return `
-        <div class="limit-row">
-          <span class="limit-component">${escaparHtml(limite.componente)}</span>
-          <div class="limit-types">
-            <span class="limit-chip warning">${rotuloTipo("Acompanhamento")} <b>${atencao}</b></span>
-            <span class="limit-chip progressive">${rotuloTipo("Progressivo")} <b>${atencao} → ${critico}</b></span>
-            <span class="limit-chip critical">${rotuloTipo("Crítico")} <b>${critico}</b></span>
-          </div>
-        </div>
+      return `
+        <tr>
+          <th scope="row">${escaparHtml(limite.componente)}</th>
+          <td><span class="limit-value warning">${atencao}</span></td>
+          <td><span class="limit-value progressive">${atencao} → ${critico}</span></td>
+          <td><span class="limit-value critical">${critico}</span></td>
+        </tr>
       `;
-      })
-      .join("");
+    });
+
+    const tabela = linhas.length
+      ? `
+        <div class="limits-table-wrap">
+          <table class="limits-table">
+            <thead>
+              <tr>
+                <th scope="col">Categoria</th>
+                <th scope="col">Atenção</th>
+                <th scope="col">Progressivo</th>
+                <th scope="col">Crítico</th>
+              </tr>
+            </thead>
+            <tbody>${linhas.join("")}</tbody>
+          </table>
+        </div>
+      `
+      : '<p class="empty-message">Sem limites disponíveis nos chamados Gold deste servidor.</p>';
 
     return `
       <div class="limits-server" style="--pill-color: ${cor}">
         <h4 class="limits-server-title">${icone("servidor")}Servidor ${escaparHtml(servidor)}</h4>
-        ${linhas || '<p class="empty-message">Sem limites disponíveis nos chamados Gold deste servidor.</p>'}
+        ${tabela}
       </div>
     `;
   }).join("");

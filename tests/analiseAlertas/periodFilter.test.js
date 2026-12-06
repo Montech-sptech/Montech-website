@@ -39,6 +39,7 @@ function criarContexto() {
   vm.runInNewContext(
     `${script}
       globalThis.periodFilterTests = {
+        normalizarAlertas: mapearAlertasApi,
         janela: calcularJanela,
         intervalos: criarIntervalos,
         definirAlertas(registros) {
@@ -91,6 +92,41 @@ function criarContexto() {
 
   return contexto.periodFilterTests;
 }
+
+test("normaliza as categorias aceitas e mantém códigos não classificados sem componente", () => {
+  const filtros = criarContexto();
+  const alertas = filtros.normalizarAlertas([
+    {
+      data: "2026-12-03T12:00:00",
+      servidor: { nomeServidor: "SPA-GRU-01" },
+      componente: "CPU",
+      tipo: "Acompanhamento",
+    },
+    {
+      data: "2026-12-03T12:00:00",
+      servidor: { nomeServidor: "SPA-GRU-01" },
+      componente: "RAM",
+      tipo: "Acompanhamento",
+    },
+    {
+      data: "2026-12-03T12:00:00",
+      servidor: { nomeServidor: "SPA-GRU-01" },
+      componente: "Disco",
+      tipo: "Acompanhamento",
+    },
+    {
+      data: "2026-12-03T12:00:00",
+      servidor: { nomeServidor: "SPA-GRU-01" },
+      componente: null,
+      tipo: "Acompanhamento",
+    },
+  ]);
+
+  assert.deepEqual(
+    alertas.map(({ componente }) => componente),
+    ["CPU", "RAM", "Disco", null],
+  );
+});
 
 function contarDiasCalendario(inicio, fim) {
   const inicioUtc = Date.UTC(

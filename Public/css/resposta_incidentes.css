@@ -111,6 +111,7 @@ main {
 .seloEstado { border-radius: 8px; padding: 6px 12px; font-weight: 600; font-size: 13px; border: 1px solid var(--bordaCartao); color: var(--textoSuave); }
 .seloEstado.pior { background: rgba(255, 107, 107, 0.18); border-color: rgba(255, 107, 107, 0.6); color: #ffb3b3; }
 .seloEstado.melhor { background: rgba(96, 217, 141, 0.12); border-color: rgba(96, 217, 141, 0.5); color: var(--verde); }
+.seloEstado.foraDaFaixa { border-color: var(--vermelho); }
 
 .legendaGrafico { display: flex; gap: 8px 18px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--textoSuave); }
 .legendaGrafico i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }

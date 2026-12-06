@@ -33,14 +33,10 @@ var analiseAlertasRouter = require("./src/routes/analiseAlertas");
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
-if (!process.env.SESSION_SECRET) {
-  throw new Error("SESSION_SECRET não configurado no ambiente.");
-}
-
 app.use(
   session({
     name: "montech.sid",
-    secret: process.env.SESSION_SECRET,
+    secret: "montech.sid",
     resave: false,
     saveUninitialized: false,
     cookie: {

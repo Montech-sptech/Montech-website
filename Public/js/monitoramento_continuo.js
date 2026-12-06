@@ -6,11 +6,64 @@ var S = [];
 var H = {}; // Histórico para gráfico
 var P = {}; // Processos
 
+// Estado do indicador de conexão (bolinha + "Atualizado há ...")
+var ultimaAtualizacaoOk = 0;
+var ultimoErro = false;
+var algumServidorOnline = false;
+var carregando = false;
+
+function textoTempoDecorrido(ms) {
+    var s = Math.floor(ms / 1000);
+    if (s < 10) return "Atualizado agora";
+    if (s < 60) return "Atualizado há " + s + " s";
+    var min = Math.floor(s / 60);
+    return "Atualizado há " + min + " min";
+}
+
+function renderStatus() {
+    var box = document.getElementById("liveStatus");
+    var label = document.getElementById("liveLabel");
+    var tempo = document.getElementById("liveTime");
+    if (!box || !label || !tempo) return;
+
+    var online = !ultimoErro && algumServidorOnline;
+    box.className = "live-status " + (online ? "on" : "off");
+    label.textContent = online ? "Online" : "Offline";
+
+    if (!ultimaAtualizacaoOk) {
+        tempo.textContent = ultimoErro ? "Sem conexão com o servidor" : "Carregando...";
+    } else if (ultimoErro) {
+        tempo.textContent = "Falha ao atualizar · " + textoTempoDecorrido(Date.now() - ultimaAtualizacaoOk).replace("Atualizado", "último dado");
+    } else if (!algumServidorOnline) {
+        tempo.textContent = "Nenhum servidor respondendo · " + textoTempoDecorrido(Date.now() - ultimaAtualizacaoOk);
+    } else {
+        tempo.textContent = textoTempoDecorrido(Date.now() - ultimaAtualizacaoOk);
+    }
+}
+
 async function carregarDadosGold() {
+    if (carregando) return;
+    carregando = true;
+    var btn = document.getElementById("btnRefresh");
+    if (btn) btn.classList.add("spin");
+    try {
+        await buscarDadosGold();
+    } catch (e) {
+        console.error("Erro ao atualizar dados do Monitoramento Contínuo:", e);
+        ultimoErro = true;
+    } finally {
+        carregando = false;
+        if (btn) setTimeout(function () { btn.classList.remove("spin"); }, 400);
+        renderStatus();
+    }
+}
+
+async function buscarDadosGold() {
     var aeroportoId = sessionStorage.getItem("AEROPORTO_ID") || 1;
     var resp = await fetch("/monitoramentoContinuo/gold/" + aeroportoId + "?t=" + Date.now(), { cache: "no-store" });
     if (!resp.ok) {
         console.error("Erro ao buscar /monitoramentoContinuo/gold:", resp.status);
+        ultimoErro = true;
         return;
     }
     var gold = await resp.json();
@@ -49,6 +102,10 @@ async function carregarDadosGold() {
     atualizarAlertas(gold.gerado_em);
     cards();
     if (cur) atualizarDetalheAoVivo();
+
+    algumServidorOnline = S.some(function (s) { return s.online; });
+    ultimoErro = false;
+    ultimaAtualizacaoOk = Date.now();
 }
 
 function cls(v, t) { return v >= t[1] ? "cr" : v >= t[0] ? "wa" : "ok" }
@@ -432,5 +489,7 @@ function atualizarDetalheAoVivo() {
 }
 
 syncFsBtn();
+renderStatus();
 carregarDadosGold();
 setInterval(carregarDadosGold, 3000);
+setInterval(renderStatus, 1000);

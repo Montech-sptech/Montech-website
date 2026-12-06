@@ -101,7 +101,18 @@
     <h1>Monitoramento Contínuo</h1>
     <p class="sub">O que está acontecendo agora nos servidores do SAGITARIO</p>
   </div>
-  <button type="button" class="fs-btn" id="btnDashFs" onclick="toggleDashFs()" title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"></button>
+  <div class="hd-right">
+    <div class="live-status" id="liveStatus" role="status" aria-live="polite">
+      <span class="live-dot" id="liveDot"></span>
+      <span class="live-label" id="liveLabel">Conectando...</span>
+      <span class="live-sep">·</span>
+      <span class="live-time" id="liveTime">--</span>
+    </div>
+    <button type="button" class="fs-btn" id="btnRefresh" onclick="carregarDadosGold()" title="Recarregar dados" aria-label="Recarregar dados">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    </button>
+    <button type="button" class="fs-btn" id="btnDashFs" onclick="toggleDashFs()" title="Tela cheia" aria-label="Tela cheia" aria-pressed="false"></button>
+  </div>
 </header>
 
 <section class="grid kpis" aria-label="Indicadores principais">

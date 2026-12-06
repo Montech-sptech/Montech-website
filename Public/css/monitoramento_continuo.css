@@ -57,6 +57,17 @@ body { margin: 0; background: #080c26; font-family: 'Inter', system-ui, sans-ser
 .mg .btns { display: flex; gap: 6px; align-items: center; }
 .mg .fs-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
 .mg .fs-btn svg { width: 15px; height: 15px; }
+.mg .hd-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.mg .live-status { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 99px; font-size: 12.5px; color: var(--mu); background: rgba(7, 11, 37, 0.6); white-space: nowrap; }
+.mg .live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--mu); flex: none; }
+.mg .live-status.on .live-dot { background: var(--ok); box-shadow: 0 0 0 0 rgba(52, 215, 122, 0.6); animation: live-pulse 2s infinite; }
+.mg .live-status.off .live-dot { background: var(--cr); box-shadow: 0 0 6px rgba(255, 107, 122, 0.7); }
+.mg .live-status.on .live-label { color: var(--ok); font-weight: 600; }
+.mg .live-status.off .live-label { color: var(--cr); font-weight: 600; }
+.mg .live-sep { opacity: 0.5; }
+.mg .fs-btn.spin svg { animation: live-spin 0.8s linear infinite; }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(52, 215, 122, 0.55); } 70% { box-shadow: 0 0 0 7px rgba(52, 215, 122, 0); } 100% { box-shadow: 0 0 0 0 rgba(52, 215, 122, 0); } }
+@keyframes live-spin { to { transform: rotate(360deg); } }
 .mg #det { display: none; }
 .mg:fullscreen, .mg.fs {
   position: fixed;

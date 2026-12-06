@@ -76,25 +76,25 @@ function cards() {
 }
 var FS_IN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
 var FS_OUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
-function isFs() {
-    var el = document.getElementById("det");
-    return document.fullscreenElement === el || el.classList.contains("fs");
+function isElementFs(el) {
+    return Boolean(el) && (document.fullscreenElement === el || el.classList.contains("fs"));
+}
+function syncButtonState(btn, el) {
+    if (!btn) return;
+    var on = isElementFs(el);
+    btn.innerHTML = on ? FS_OUT : FS_IN;
+    btn.setAttribute("aria-pressed", String(on));
+    btn.title = on ? "Sair da tela cheia" : "Tela cheia";
+    btn.setAttribute("aria-label", btn.title);
 }
 function syncFsBtn() {
-    var b = document.getElementById("btnFs");
-    if (b) {
-        var on = isFs();
-        b.innerHTML = on ? FS_OUT : FS_IN;
-        b.setAttribute("aria-pressed", String(on));
-        b.title = on ? "Sair da tela cheia" : "Tela cheia";
-        b.setAttribute("aria-label", b.title);
-    }
+    syncButtonState(document.getElementById("btnFs"), document.getElementById("det"));
+    syncButtonState(document.getElementById("btnDashFs"), document.querySelector("main.mg"));
     requestAnimationFrame(function () {
         graficosAtivos.forEach(function (g) { g.resize(); });
     });
 }
-function toggleFs() {
-    var el = document.getElementById("det");
+function toggleElementFs(el) {
     if (!el) return;
     if (document.fullscreenElement === el) {
         document.exitFullscreen();
@@ -111,11 +111,19 @@ function toggleFs() {
         syncFsBtn();
     }
 }
+function toggleFs() {
+    toggleElementFs(document.getElementById("det"));
+}
+function toggleDashFs() {
+    toggleElementFs(document.querySelector("main.mg"));
+}
 document.addEventListener("fullscreenchange", syncFsBtn);
 document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
-        var el = document.getElementById("det");
-        if (el && el.classList.contains("fs")) { el.classList.remove("fs"); syncFsBtn(); }
+        var det = document.getElementById("det");
+        var dash = document.querySelector("main.mg");
+        if (det && det.classList.contains("fs")) { det.classList.remove("fs"); syncFsBtn(); }
+        else if (dash && dash.classList.contains("fs")) { dash.classList.remove("fs"); syncFsBtn(); }
     }
 });
 function go(n, v) {
@@ -423,5 +431,6 @@ function atualizarDetalheAoVivo() {
     });
 }
 
+syncFsBtn();
 carregarDadosGold();
 setInterval(carregarDadosGold, 3000);

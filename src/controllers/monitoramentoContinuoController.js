@@ -7,6 +7,27 @@ var MAX_PONTOS_SERIE = JANELA_MINUTOS + 1;
 // Histórico e último snapshot válido em memória por servidor
 var historicoEmMemoria = {};
 
+var STATUS_PROCESSO_PT = {
+  RUNNING: "Rodando",
+  SLEEPING: "Em espera",
+  IDLE: "Ocioso",
+  "DISK-SLEEP": "Aguardando disco",
+  DISK_SLEEP: "Aguardando disco",
+  WAITING: "Aguardando",
+  STOPPED: "Parado",
+  "TRACING-STOP": "Parado",
+  ZOMBIE: "Zumbi",
+  DEAD: "Encerrado",
+  PARKED: "Suspenso",
+  LOCKED: "Bloqueado",
+};
+
+function traduzirStatusProcesso(statusRaw) {
+  var s = String(statusRaw || "").trim();
+  if (!s) return "Rodando";
+  return STATUS_PROCESSO_PT[s.toUpperCase()] || s;
+}
+
 function num(v, casas) {
   if (v === null || v === undefined || !Number.isFinite(Number(v))) return 0;
   return Number(Number(v).toFixed(casas));
@@ -199,8 +220,7 @@ async function obterMonitoramentoGold(req, res) {
           var mem = num(p.mem_pct != null ? p.mem_pct : p.RAM, 1);
           var rede = num(p.rede_mbps != null ? p.rede_mbps : 0, 2);
           var disco = num(p.disco_mb != null ? p.disco_mb : 0, 1);
-          var statusRaw = String(p.status || p.Status || "Rodando");
-          var status = statusRaw.toUpperCase() === "RUNNING" ? "Rodando" : statusRaw;
+          var status = traduzirStatusProcesso(p.status || p.Status);
           var critico = p.critico != null ? Boolean(p.critico) : (cpu >= 25 || mem >= 20);
           return {
             pid: pid,

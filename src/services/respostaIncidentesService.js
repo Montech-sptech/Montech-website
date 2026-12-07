@@ -13,8 +13,14 @@ const cache = new Map();
 // Gold `nomeCodigo` uses the existing MySQL component codes.
 const COMPONENTES = {
   UsoCPU_Geral: "CPU",
+  Temperatura_CPU: "CPU",
   UsoRAM: "RAM",
-  UsoDisco: "Armazenamento",
+  Swap_In: "RAM",
+  Swap_Out: "RAM",
+  Qtd_Processos: "RAM",
+  UsoDisco: "Disco",
+  Disco_Read_Bytes: "Disco",
+  Disco_Write_Bytes: "Disco",
 };
 
 function validarId(valor, nome) {
@@ -113,7 +119,12 @@ function validarChamado(chamado, chave, servidor, contexto) {
       throw new Error("Codigo de componente do chamado invalido.");
     }
 
-    componente = COMPONENTES[chamado.nomeCodigo] || null;
+    componente = Object.prototype.hasOwnProperty.call(
+      COMPONENTES,
+      chamado.nomeCodigo,
+    )
+      ? COMPONENTES[chamado.nomeCodigo]
+      : null;
   }
 
   // O exemplo de PROGRESSIVO representa o escalonamento para estado crítico.

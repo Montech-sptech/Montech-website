@@ -382,6 +382,12 @@ function desenharCartaDeControle(dias, severidade) {
   function raioDoPonto(contexto) {
     return corDoPonto(contexto) === COR_AZUL ? 3.5 : 6;
   }
+  var semanaAcimaDaFaixa = temFaixa && medianas.some(function (valor, indice) {
+    return ehJanela[indice] && valor !== null && valor > limiteSuperior;
+  });
+  var semanaAbaixoDaFaixa = temFaixa && medianas.some(function (valor, indice) {
+    return ehJanela[indice] && valor !== null && valor < limiteInferior;
+  });
   function repetir(valor) {
     return rotulos.map(function () {
       return valor;
@@ -389,19 +395,29 @@ function desenharCartaDeControle(dias, severidade) {
   }
 
   var selo = document.getElementById("seloControle");
+  var cartaoControle = selo.closest(".cartaoGrafico");
   selo.className = "seloEstado";
+  cartaoControle.classList.remove("foraDoPadrao");
   if (!temFaixa) {
     selo.textContent = "Histórico insuficiente";
   } else if (periodoAtual === null) {
     selo.textContent = "Sem incidentes no período";
-  } else if (periodoAtual > limiteSuperior) {
+  } else if (semanaAcimaDaFaixa || semanaAbaixoDaFaixa) {
+    cartaoControle.classList.add("foraDoPadrao");
     selo.textContent = "Período fora do padrão";
+    selo.classList.add("foraDaFaixa");
+    selo.classList.add(
+      semanaAcimaDaFaixa || periodoAtual > limiteSuperior ? "pior" : "melhor",
+    );
+  } else if (periodoAtual > limiteSuperior) {
+    cartaoControle.classList.add("foraDoPadrao");
+    selo.textContent = "Mediana do período fora do padrão";
     selo.classList.add("pior");
   } else if (periodoAtual < limiteInferior) {
-    selo.textContent = "Período melhor que o normal";
+    selo.textContent = "Mediana do período melhor que o normal";
     selo.classList.add("melhor");
   } else {
-    selo.textContent = "Dentro do padrão";
+    selo.textContent = "Mediana do período dentro do padrão";
     selo.classList.add("melhor");
   }
 

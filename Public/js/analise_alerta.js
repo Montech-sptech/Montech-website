@@ -3,7 +3,7 @@
 // ============================================================
 
 let SERVIDORES = [];
-const COMPONENTES = ["CPU", "RAM", "Armazenamento"];
+const COMPONENTES = ["CPU", "RAM", "Disco"];
 
 // Valores INTERNOS (iguais aos usados pelo backend/banco). Não renomear.
 const TIPOS_ALERTA = ["Acompanhamento", "Progressivo", "Crítico"];
@@ -165,16 +165,71 @@ function obterLimitesDosAlertas(lista) {
   return Array.from(limites.values());
 }
 
-function inicioDoDia(data) {
-  const copia = new Date(data);
-  copia.setHours(0, 0, 0, 0);
-  return copia;
+const ORDEM_METRICAS_LIMITES = [
+  ["RAM", "porcentagem"],
+  ["RAM", "processos"],
+  ["CPU", "porcentagem"],
+  ["CPU", "celsius"],
+  ["Disco", "porcentagem"]
+];
+
+const ORDEM_CATEGORIAS_LIMITES = ["RAM", "CPU", "Disco"];
+
+function normalizarUnidadeLimite(unidade) {
+  if (typeof unidade !== "string") return "";
+
+  const normalizada = unidade.trim().toLocaleLowerCase("pt-BR");
+  if (normalizada === "%") return "porcentagem";
+  if (normalizada === "°c") return "celsius";
+  return normalizada;
 }
 
-function fimDoDia(data) {
-  const copia = new Date(data);
-  copia.setHours(23, 59, 59, 999);
-  return copia;
+function ordenarLimites(limites) {
+  return [...limites].sort((a, b) => {
+    const unidadeA = normalizarUnidadeLimite(a.unidadeMedida);
+    const unidadeB = normalizarUnidadeLimite(b.unidadeMedida);
+    const ordemA = ORDEM_METRICAS_LIMITES.findIndex(
+      ([componente, unidade]) =>
+        componente === a.componente && unidade === unidadeA
+    );
+    const ordemB = ORDEM_METRICAS_LIMITES.findIndex(
+      ([componente, unidade]) =>
+        componente === b.componente && unidade === unidadeB
+    );
+
+    if (ordemA !== ordemB) {
+      if (ordemA === -1) return 1;
+      if (ordemB === -1) return -1;
+      return ordemA - ordemB;
+    }
+
+    const categoriaA = ORDEM_CATEGORIAS_LIMITES.indexOf(a.componente);
+    const categoriaB = ORDEM_CATEGORIAS_LIMITES.indexOf(b.componente);
+    if (categoriaA !== categoriaB) return categoriaA - categoriaB;
+
+    const unidadeCompare = unidadeA.localeCompare(unidadeB);
+    if (unidadeCompare !== 0) return unidadeCompare;
+
+    return (
+      a.limiteAtencao - b.limiteAtencao ||
+      a.limiteCritico - b.limiteCritico
+    );
+  });
+}
+
+function formatarValorLimite(valor, unidadeMedida) {
+  const numero = formatarNumero(valor);
+  const unidade = normalizarUnidadeLimite(unidadeMedida);
+  const unidadeOriginal = typeof unidadeMedida === "string"
+    ? unidadeMedida.trim()
+    : "";
+
+  if (unidade === "porcentagem") return `${numero}&nbsp;%`;
+  if (unidade === "celsius") return `${numero}°C`;
+  if (unidade === "processos") return `${numero} proc.`;
+  if (!unidade) return numero;
+
+  return `${numero} ${escaparHtml(unidadeOriginal)}`;
 }
 
 // Chave de dia no fuso local (evita deslocar o dia por causa do UTC).
@@ -184,21 +239,24 @@ function chaveDia(data) {
   return `${data.getFullYear()}-${mes}-${dia}`;
 }
 
-// Janela de datas de um período.
-// deslocamento 0 = período selecionado.
-// deslocamento 1 = período imediatamente anterior, com a MESMA duração.
-// Fonte única usada pelos filtros, pelos KPIs e pelas descrições.
-function calcularJanela(dias, deslocamento = 0, referencia = new Date()) {
-  const fim = fimDoDia(referencia);
-  fim.setDate(fim.getDate() - (deslocamento * dias));
+// Deslocamento 0 representa o período atual; 1, o período anterior da mesma duração.
+function calcularJanela(dias, deslocamento = 0, referencia = Date.now()) {
+  const duracaoMs = dias * 24 * 60 * 60 * 1000;
+  const referenciaMs = typeof referencia === "number"
+    ? referencia
+    : referencia.getTime();
+  const fimMs =
+    referenciaMs -
+    (deslocamento * duracaoMs) -
+    (deslocamento > 0 ? deslocamento : 0);
 
-  const inicio = new Date(fim);
-  inicio.setDate(inicio.getDate() - dias + 1);
-
-  return { inicio: inicioDoDia(inicio), fim: fim };
+  return {
+    inicio: new Date(fimMs - duracaoMs),
+    fim: new Date(fimMs)
+  };
 }
 
-function obterAlertasDoPeriodo(dias, deslocamento = 0, referencia = new Date()) {
+function obterAlertasDoPeriodo(dias, deslocamento = 0, referencia = Date.now()) {
   const { inicio, fim } = calcularJanela(dias, deslocamento, referencia);
 
   return alertas.filter((alerta) => {
@@ -241,7 +299,6 @@ function obterDiasComAlertas(lista) {
 }
 
 function obterNomeCurtoComponente(componente) {
-  if (componente === "Armazenamento") return "Disco";
   return componente;
 }
 
@@ -699,12 +756,12 @@ function atualizarGraficoComponentes(lista) {
   graficoComponentes = new Chart(contexto, {
     type: "bar",
     data: {
-      labels: ["CPU", "RAM", "Armazenamento"],
+      labels: COMPONENTES,
       datasets: [
         {
           label: rotuloTipo("Acompanhamento"),
           data: acompanhamento,
-          backgroundColor: lerCorCss("--warning", "#ffcd71"),
+          backgroundColor: lerCorCss("--warning", "#ffc857"),
           borderRadius: 4,
           borderSkipped: false,
           maxBarThickness: 40
@@ -712,7 +769,7 @@ function atualizarGraficoComponentes(lista) {
         {
           label: rotuloTipo("Progressivo"),
           data: progressivo,
-          backgroundColor: lerCorCss("--progressive", "#ff934f"),
+          backgroundColor: lerCorCss("--progressive", "#f05a47"),
           borderRadius: 4,
           borderSkipped: false,
           maxBarThickness: 40
@@ -720,7 +777,7 @@ function atualizarGraficoComponentes(lista) {
         {
           label: rotuloTipo("Crítico"),
           data: criticos,
-          backgroundColor: lerCorCss("--critical", "#ff6b7a"),
+          backgroundColor: lerCorCss("--critical", "#e53950"),
           borderRadius: 4,
           borderSkipped: false,
           maxBarThickness: 40
@@ -780,8 +837,8 @@ function atualizarGraficoComponentes(lista) {
 // Servidor individual: uma linha por tipo de alerta/componente.
 // ------------------------------------------------------------
 
-function criarIntervalos(dias, referencia = new Date()) {
-  const { inicio } = calcularJanela(dias, 0, referencia);
+function criarIntervalos(dias, referencia = Date.now()) {
+  const { inicio, fim } = calcularJanela(dias, 0, referencia);
 
   let quantidadeIntervalos;
 
@@ -790,16 +847,19 @@ function criarIntervalos(dias, referencia = new Date()) {
   else if (dias <= 90) quantidadeIntervalos = 3;
   else quantidadeIntervalos = 6;
 
-  const tamanhoIntervalo = dias / quantidadeIntervalos;
   const intervalos = [];
+  const inicioMs = inicio.getTime();
+  const totalInstantes = fim.getTime() - inicioMs + 1;
 
   for (let i = 0; i < quantidadeIntervalos; i++) {
-    const dataInicio = new Date(inicio);
-    dataInicio.setDate(inicio.getDate() + Math.floor(i * tamanhoIntervalo));
-
-    const dataFim = new Date(inicio);
-    dataFim.setDate(inicio.getDate() + Math.floor((i + 1) * tamanhoIntervalo) - 1);
-    dataFim.setHours(23, 59, 59, 999);
+    const dataInicioMs =
+      inicioMs + Math.floor((i * totalInstantes) / quantidadeIntervalos);
+    const dataFimMs =
+      inicioMs +
+      Math.floor(((i + 1) * totalInstantes) / quantidadeIntervalos) -
+      1;
+    const dataInicio = new Date(dataInicioMs);
+    const dataFim = new Date(dataFimMs);
 
     intervalos.push({
       inicio: dataInicio,
@@ -874,9 +934,9 @@ function atualizarGraficoHistorico(lista, referencia = new Date()) {
 
   if (modoHistorico === "categoria") {
     const coresPorTipo = {
-      "Acompanhamento": lerCorCss("--warning", "#ffcd71"),
-      "Progressivo": lerCorCss("--progressive", "#ff934f"),
-      "Crítico": lerCorCss("--critical", "#ff6b7a")
+      "Acompanhamento": lerCorCss("--warning", "#ffc857"),
+      "Progressivo": lerCorCss("--progressive", "#f05a47"),
+      "Crítico": lerCorCss("--critical", "#e53950")
     };
 
     TIPOS_ALERTA.forEach((tipo) => {
@@ -1032,32 +1092,50 @@ function atualizarLegendaLimites(alertasDoPeriodo) {
   grade.innerHTML = servidores.map((servidor) => {
     const cor = CORES_SERVIDORES[servidor] || "";
 
-    const linhas = limites
-      .filter((limite) => limite.servidor === servidor)
-      .map((limite) => {
-        const unidade = limite.unidadeMedida
-          ? ` ${escaparHtml(limite.unidadeMedida)}`
-          : "";
-        const atencao = `${formatarNumero(limite.limiteAtencao)}${unidade}`;
-        const critico = `${formatarNumero(limite.limiteCritico)}${unidade}`;
+    const linhas = ordenarLimites(
+      limites.filter((limite) => limite.servidor === servidor)
+    ).map((limite) => {
+      const atencao = formatarValorLimite(
+        limite.limiteAtencao,
+        limite.unidadeMedida
+      );
+      const critico = formatarValorLimite(
+        limite.limiteCritico,
+        limite.unidadeMedida
+      );
 
-        return `
-        <div class="limit-row">
-          <span class="limit-component">${escaparHtml(limite.componente)}</span>
-          <div class="limit-types">
-            <span class="limit-chip warning">${rotuloTipo("Acompanhamento")} <b>${atencao}</b></span>
-            <span class="limit-chip progressive">${rotuloTipo("Progressivo")} <b>${atencao} → ${critico}</b></span>
-            <span class="limit-chip critical">${rotuloTipo("Crítico")} <b>${critico}</b></span>
-          </div>
-        </div>
+      return `
+        <tr>
+          <th scope="row">${escaparHtml(limite.componente)}</th>
+          <td><span class="limit-value warning">${atencao}</span></td>
+          <td><span class="limit-value progressive">${atencao} → ${critico}</span></td>
+          <td><span class="limit-value critical">${critico}</span></td>
+        </tr>
       `;
-      })
-      .join("");
+    });
+
+    const tabela = linhas.length
+      ? `
+        <div class="limits-table-wrap">
+          <table class="limits-table">
+            <thead>
+              <tr>
+                <th scope="col">Categoria</th>
+                <th scope="col">Atenção</th>
+                <th scope="col">Progressivo</th>
+                <th scope="col">Crítico</th>
+              </tr>
+            </thead>
+            <tbody>${linhas.join("")}</tbody>
+          </table>
+        </div>
+      `
+      : '<p class="empty-message">Sem limites disponíveis nos chamados Gold deste servidor.</p>';
 
     return `
       <div class="limits-server" style="--pill-color: ${cor}">
         <h4 class="limits-server-title">${icone("servidor")}Servidor ${escaparHtml(servidor)}</h4>
-        ${linhas || '<p class="empty-message">Sem limites disponíveis nos chamados Gold deste servidor.</p>'}
+        ${tabela}
       </div>
     `;
   }).join("");
@@ -1068,7 +1146,7 @@ function atualizarLegendaLimites(alertasDoPeriodo) {
 // ------------------------------------------------------------
 
 function atualizarDashboard() {
-  const referencia = new Date();
+  const referencia = new Date(Date.now());
   const alertasAtuais = obterAlertasDoPeriodo(periodoSelecionado, 0, referencia);
   const alertasAnteriores = obterAlertasDoPeriodo(periodoSelecionado, 1, referencia);
 
@@ -1375,7 +1453,7 @@ function configurarFiltros() {
       botoesModoHistorico.forEach((item) => item.classList.remove("active"));
       botao.classList.add("active");
 
-      const referencia = new Date();
+      const referencia = new Date(Date.now());
       const alertasAtuais = obterAlertasDoPeriodo(
         periodoSelecionado,
         0,

@@ -192,11 +192,66 @@ test("analise de alertas recebe componente validado e identidade do servidor", a
         tipoChamado: "ATENCAO",
         statusChamado: "ABERTO",
         reincidente: false,
-        componente: "Armazenamento",
+        componente: "Disco",
         limiteAtencao: 80,
         limiteCritico: 95,
         unidadeMedida: "porcentagem"
     });
+});
+
+test("mapeia todos os codigos Gold para as tres categorias da dashboard", async t => {
+    const codigos = [
+        ["UsoCPU_Geral", "CPU"],
+        ["Temperatura_CPU", "CPU"],
+        ["UsoRAM", "RAM"],
+        ["Swap_In", "RAM"],
+        ["Swap_Out", "RAM"],
+        ["Qtd_Processos", "RAM"],
+        ["UsoDisco", "Disco"],
+        ["Disco_Read_Bytes", "Disco"],
+        ["Disco_Write_Bytes", "Disco"]
+    ];
+    const objetos = new Map(codigos.map(([nomeCodigo], indice) => {
+        const chave =
+            `03-gold/chamados/1/2/TOKEN_TESTE_MAPEAMENTO/TEST-${indice}.json`;
+        const chamado = criarChamado({
+            chaveJira: `TEST-${indice}`,
+            tipoChamado: "ATENCAO",
+            dtInicio: Date.now() + indice,
+            dtFim: null,
+            statusChamado: "ABERTO",
+            nomeCodigo
+        });
+        chamado.token = "TOKEN_TESTE_MAPEAMENTO";
+        return [chave, chamado];
+    }));
+
+    t.mock.method(
+        s3Service,
+        "listarChavesJsonChamados",
+        async () => Array.from(objetos.keys())
+    );
+    t.mock.method(
+        s3Service,
+        "lerJsonS3",
+        async chave => objetos.get(chave)
+    );
+
+    const resultado = await incidentesService.listarIncidentes({
+        idEmpresa: 1,
+        idAeroporto: 2,
+        servidores: [{
+            idServidor: 7,
+            nomeServidor: "Servidor de teste",
+            token: "TOKEN_TESTE_MAPEAMENTO"
+        }],
+        incluirContexto: true
+    });
+
+    assert.deepEqual(
+        resultado.incidentes.map(({ componente }) => componente),
+        codigos.map(([, categoria]) => categoria)
+    );
 });
 
 test("nao inventa categoria para codigo de componente nao mapeado", async t => {

@@ -27,6 +27,10 @@ function criarContexto() {
     static now() {
       return agoraMs;
     }
+
+    static definirAgora(valor) {
+      agoraMs = valor;
+    }
   }
 
   const contexto = {
@@ -39,6 +43,7 @@ function criarContexto() {
   vm.runInNewContext(
     `${script}
       globalThis.periodFilterTests = {
+        normalizarAlertas: mapearAlertasApi,
         janela: calcularJanela,
         intervalos: criarIntervalos,
         definirAlertas(registros) {
@@ -52,7 +57,7 @@ function criarContexto() {
         },
         filtrar: obterAlertasDoPeriodo,
         executarDashboard(dias, servidor, registros, referenciaMs) {
-          agoraMs = referenciaMs;
+          Date.definirAgora(referenciaMs);
           periodoSelecionado = dias;
           servidorSelecionado = servidor;
           alertas = registros.map((registro) => ({
@@ -92,15 +97,40 @@ function criarContexto() {
   return contexto.periodFilterTests;
 }
 
-function contarDiasCalendario(inicio, fim) {
-  const inicioUtc = Date.UTC(
-    inicio.getFullYear(),
-    inicio.getMonth(),
-    inicio.getDate(),
+test("normaliza as categorias aceitas e mantém códigos não classificados sem componente", () => {
+  const filtros = criarContexto();
+  const alertas = filtros.normalizarAlertas([
+    {
+      data: "2026-12-03T12:00:00",
+      servidor: { nomeServidor: "SPA-GRU-01" },
+      componente: "CPU",
+      tipo: "Acompanhamento",
+    },
+    {
+      data: "2026-12-03T12:00:00",
+      servidor: { nomeServidor: "SPA-GRU-01" },
+      componente: "RAM",
+      tipo: "Acompanhamento",
+    },
+    {
+      data: "2026-12-03T12:00:00",
+      servidor: { nomeServidor: "SPA-GRU-01" },
+      componente: "Disco",
+      tipo: "Acompanhamento",
+    },
+    {
+      data: "2026-12-03T12:00:00",
+      servidor: { nomeServidor: "SPA-GRU-01" },
+      componente: null,
+      tipo: "Acompanhamento",
+    },
+  ]);
+
+  assert.deepEqual(
+    alertas.map(({ componente }) => componente),
+    ["CPU", "RAM", "Disco", null],
   );
-  const fimUtc = Date.UTC(fim.getFullYear(), fim.getMonth(), fim.getDate());
-  return (fimUtc - inicioUtc) / 86_400_000 + 1;
-}
+});
 
 test("oferece 7, 15 e 30 dias com 7 dias selecionado inicialmente", () => {
   const grupo = html.match(
@@ -122,15 +152,17 @@ test("oferece 7, 15 e 30 dias com 7 dias selecionado inicialmente", () => {
   ]);
 });
 
-for (const dias of [7, 15, 30]) {
-  test(`filtro de ${dias} dias cobre a janela atual, a anterior e o servidor`, () => {
+for (const [dias, horas] of [[7, 168], [15, 360], [30, 720]]) {
+  test(`filtro de ${dias} dias usa as últimas ${horas} horas em janela móvel`, () => {
     const filtros = criarContexto();
-    const referencia = new Date(2026, 11, 3, 12, 0, 0, 0);
+    const referencia = new Date(2026, 11, 3, 12, 34, 56, 789);
     const atual = filtros.janela(dias, 0, referencia);
     const anterior = filtros.janela(dias, 1, referencia);
+    const duracaoMs = horas * 60 * 60 * 1000;
 
-    assert.equal(contarDiasCalendario(atual.inicio, atual.fim), dias);
-    assert.equal(contarDiasCalendario(anterior.inicio, anterior.fim), dias);
+    assert.equal(atual.fim.getTime(), referencia.getTime());
+    assert.equal(atual.fim.getTime() - atual.inicio.getTime(), duracaoMs);
+    assert.equal(anterior.fim.getTime() - anterior.inicio.getTime(), duracaoMs);
     assert.equal(anterior.fim.getTime() + 1, atual.inicio.getTime());
 
     const registros = [
@@ -139,8 +171,18 @@ for (const dias of [7, 15, 30]) {
       { id: "anterior-inicio", data: anterior.inicio, servidor: "SPA-GRU-01" },
       { id: "anterior-fim", data: anterior.fim, servidor: "SPA-GRU-01" },
       {
-        id: "fora-do-periodo",
+        id: "antes-da-janela-atual",
+        data: atual.inicio.getTime() - 1,
+        servidor: "SPA-GRU-01",
+      },
+      {
+        id: "antes-da-janela-anterior",
         data: anterior.inicio.getTime() - 1,
+        servidor: "SPA-GRU-01",
+      },
+      {
+        id: "depois-da-referencia",
+        data: atual.fim.getTime() + 1,
         servidor: "SPA-GRU-01",
       },
       { id: "outro-servidor", data: atual.inicio, servidor: "SDV-GRU-01" },
@@ -155,7 +197,7 @@ for (const dias of [7, 15, 30]) {
     );
     assert.deepEqual(
       filtros.filtrar(dias, 1, referencia).map(({ id }) => id),
-      ["anterior-inicio", "anterior-fim"],
+      ["anterior-inicio", "anterior-fim", "antes-da-janela-atual"],
     );
 
     const chamadas = filtros.executarDashboard(
@@ -165,7 +207,11 @@ for (const dias of [7, 15, 30]) {
       referencia.getTime(),
     );
     const idsAtuais = ["atual-inicio", "atual-fim"];
-    const idsAnteriores = ["anterior-inicio", "anterior-fim"];
+    const idsAnteriores = [
+      "anterior-inicio",
+      "anterior-fim",
+      "antes-da-janela-atual",
+    ];
     assert.deepEqual(chamadas.kpis.atuais.map(({ id }) => id), idsAtuais);
     assert.deepEqual(
       chamadas.kpis.anteriores.map(({ id }) => id),
@@ -183,6 +229,14 @@ for (const dias of [7, 15, 30]) {
     const intervalos = filtros.intervalos(dias, referencia);
     assert.equal(intervalos[0].inicio.getTime(), atual.inicio.getTime());
     assert.equal(intervalos.at(-1).fim.getTime(), atual.fim.getTime());
+    assert.equal(
+      intervalos.reduce(
+        (total, intervalo) =>
+          total + intervalo.fim.getTime() - intervalo.inicio.getTime() + 1,
+        0,
+      ),
+      duracaoMs + 1,
+    );
     intervalos.forEach((intervalo, indice) => {
       assert.ok(intervalo.fim >= intervalo.inicio);
       if (indice > 0) {
